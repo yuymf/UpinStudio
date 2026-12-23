@@ -1,0 +1,801 @@
+{% extends "base.html" %}
+{% set nav = "assets" %}
+
+{% block content %}
+<div class="wb-container">
+  <!-- 1. 面包屑与返回 -->
+  <nav class="shelf-breadcrumb wb-breadcrumb" aria-label="面包屑导航">
+    <a class="shelf-back-link" href="{{ back_url or '/' }}">
+      <span class="shelf-back-icon" aria-hidden="true">&larr;</span> {{ back_label or '返回' }}
+    </a>
+    <span class="shelf-breadcrumb-sep" aria-hidden="true">/</span>
+    <span class="shelf-breadcrumb-trail">
+      <span>资产</span>
+      <span class="shelf-breadcrumb-sep" aria-hidden="true">/</span>
+      <span>按博主</span>
+      <span class="shelf-breadcrumb-sep" aria-hidden="true">/</span>
+      <span>{{ asset.up_name or '未知博主' if asset else '未知博主' }}</span>
+      <span class="shelf-breadcrumb-sep" aria-hidden="true">/</span>
+      <span class="shelf-breadcrumb-current">{{ asset.display_title or asset.title or '未命名视频' if asset else '未命名视频' }}</span>
+    </span>
+  </nav>
+
+  <!-- 2. Hero 概览区与达芬奇大监视器视口 (Pro Cut Page Main Viewer) -->
+  <section class="wb-hero wb-hero-pro" aria-label="视频概览与达芬奇大监视器">
+    <!-- 大尺寸主监视器视口 (Main Viewer) -->
+    <div class="wb-viewer-panel">
+      <div class="wb-viewer-screen" id="wb-main-viewer-screen"
+           data-media-url="{{ asset.media_url if asset and asset.media_url else '' }}"
+           data-has-shots="{{ 1 if (shots and shots | length > 0) else 0 }}">
+        <img class="wb-viewer-img" id="wb-preview-img" src="{{ shots[0].keyframe_url if (shots and shots | length > 0) else (asset.poster_url if asset else '') }}" alt="达芬奇主监视器高清原画" loading="eager" decoding="async">
+        <!-- 原片播放器：默认不挂 src（点「播放原片」才加载），同一时刻全站只允许一个 video 带 src -->
+        <video class="wb-viewer-video" id="wb-preview-video" hidden playsinline controls preload="metadata"
+               aria-label="原片播放器（Range 流式播放）"></video>
+        <!-- 播放失败：如实呈现原因，不回落假图 -->
+        <div class="wb-viewer-error" id="wb-viewer-error" hidden role="alert" aria-live="assertive">
+          <svg class="wb-viewer-error-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+          <div class="wb-viewer-error-body">
+            <p class="wb-viewer-error-title" id="wb-viewer-error-title">原片无法播放</p>
+            <p class="wb-viewer-error-detail" id="wb-viewer-error-detail"></p>
+          </div>
+        </div>
+        <div class="wb-viewer-glass-reflection" aria-hidden="true"></div>
+        <!-- 实时字幕浮层 OSD (Pro 达芬奇/电影工业级 CC) -->
+        <div class="wb-viewer-sub-overlay" id="wb-viewer-sub-overlay" hidden aria-live="polite"></div>
+        <div class="wb-viewer-hud-overlay">
+          <div class="wb-viewer-hud-badge">
+            <span class="wb-viewer-rec-dot" aria-hidden="true"></span>
+            <span class="wb-viewer-hud-shot wb-mono" id="wb-preview-idx">#{{ shots[0].idx if (shots and shots | length > 0) else 0 }}</span>
+            <span class="wb-viewer-hud-tc wb-mono" id="wb-preview-tc">00:00:00:00</span>
+          </div>
+          <div class="wb-viewer-hud-meta wb-mono">
+            {% if asset and asset.width and asset.height %}{{ asset.width }}×{{ asset.height }}{% endif %}
+            {% if asset and asset.fps %} · {{ asset.fps | round(0) | int }}fps{% endif %}
+          </div>
+        </div>
+      </div>
+      <!-- 播放传输条：静帧 / 原片流播放 / 关键帧幻灯，三态互斥 -->
+      <div class="wb-viewer-transport" id="wb-viewer-transport" role="toolbar" aria-label="播放模式与幻灯节奏">
+        <div class="wb-transport-group">
+          <button type="button" class="wb-transport-btn" id="wb-mode-video" data-wb-mode="video" aria-pressed="false"
+                  {% if not (asset and asset.media_url) %}disabled title="该资产没有可播放的原始媒体地址"{% else %}title="用 Range 流播放原片（点播放才加载）"{% endif %}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            <span>播放原片</span>
+          </button>
+          <button type="button" class="wb-transport-btn" id="wb-mode-slide" data-wb-mode="slideshow" aria-pressed="false"
+                  {% if not (shots and shots | length > 0) %}disabled title="该片还没有镜头关键帧序列"{% else %}title="按镜头时码自动切换关键帧"{% endif %}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 22H4a2 2 0 0 1-2-2V6"></path><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"></path><circle cx="12" cy="8" r="2"></circle><rect width="16" height="16" x="6" y="2" rx="2"></rect></svg>
+            <span>幻灯</span>
+          </button>
+          <button type="button" class="wb-transport-btn" id="wb-toggle-cc" aria-pressed="true" title="切换监视器 CC 实时字幕 (快捷键 V)">
+            <span>CC</span>
+          </button>
+        </div>
+        <div class="wb-transport-group wb-transport-right">
+          <button type="button" class="wb-transport-speed" id="wb-transport-speed" hidden
+                  title="幻灯节奏倍速（按镜头真实时码切换）" aria-label="幻灯节奏倍速">1×</button>
+        </div>
+      </div>
+      <div class="wb-viewer-footer-bar">
+        <span class="wb-viewer-desc-text" id="wb-preview-desc" title="{{ shots[0].description if (shots and shots | length > 0) else '未打标镜头' }}">{{ shots[0].description if (shots and shots | length > 0) else '未打标镜头' }}</span>
+        <div class="wb-viewer-badges">
+          <span class="chip chip-cam" id="wb-viewer-motion-badge">{{ shots[0].band_label if (shots and shots | length > 0) else '强运镜' }}</span>
+          <span class="chip" id="wb-viewer-scale-badge">{{ shots[0].scale_label if (shots and shots | length > 0) else '中景' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 资产元数据与操作区 -->
+    <div class="wb-hero-info">
+      <div class="wb-hero-header">
+        <h1 class="wb-hero-title" title="{{ asset.display_title or asset.title or '' if asset else '' }}">{{ asset.display_title or asset.title or '未命名素材' if asset else '未命名素材' }}</h1>
+        <div class="wb-hero-actions">
+          <a class="wb-btn wb-btn-secondary" href="/shots/all?asset_id={{ asset.id if asset else '' }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+            <span>查看全部镜头</span>
+          </a>
+          <a class="wb-btn wb-btn-primary wb-open-lightbox" href="/shots/all?asset_id={{ asset.id if asset else '' }}&amp;open=1" data-shot-id="{{ shots[0].shot_id if (shots and shots | length > 0) else '' }}" title="进入该片镜头检索并直接打开达芬奇光箱">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+            <span>打开光箱</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="wb-hero-meta">
+        {% if asset and asset.up_name_is_real %}
+        {# 博主 → 站内博主专柜（`?author=` 在 app.assets_page 里折叠成 shelf 下钻）。
+           走站内而不是跳到 B 站 UP 主空间页：up_mid 只有 390/836 有，author 是 836/836，
+           站内链路对全库都可用，也不会把用户甩到外站。
+           （这一步的注释里也不能出现平台域名 —— tests/test_web_panel.py 的
+            test_no_platform_origins_in_templates 连注释一起扫，没有豁免。） #}
+        <a class="wb-meta-item wb-meta-link" href="/assets/author?author={{ asset.up_name | urlencode }}" title="看 {{ asset.up_name }} 的全部素材">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          <span>{{ asset.up_name }}</span>
+        </a>
+        {% else %}
+        {# 中性桶名（未识别博主 / 未知YouTube频道 / 未知来源）或空值：保持纯文本，
+           不给一个点进去只有伪专柜的假链接。 #}
+        <span class="wb-meta-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          <span>{{ asset.up_name or '未知博主' if asset else '未知博主' }}</span>
+        </span>
+        {% endif %}
+        {% if asset and asset.bvid %}
+        {# BV 号 → /out/bilibili/<bvid> 302 到 B 站，新标签打开（用户正在看镜头）。
+           模板里不写 scheme 字面量，外链白名单在 app.out_bilibili 一处。 #}
+        <a class="wb-meta-item wb-mono wb-meta-link" href="/out/bilibili/{{ asset.bvid }}" target="_blank" rel="noopener noreferrer" title="在 B 站打开 {{ asset.bvid }}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
+          <span>{{ asset.bvid }}</span>
+        </a>
+        {% endif %}
+        {% if asset and asset.source %}
+        <span class="chip">{{ asset.source }}</span>
+        {% endif %}
+        {% if asset and asset.subject_label %}
+        <span class="chip">{{ asset.subject_label }}</span>
+        {% endif %}
+        {% if asset and asset.subclass_label %}
+        <span class="chip chip-sub">{{ asset.subclass_label }}</span>
+        {% endif %}
+        {% if asset and asset.semantic_tagged %}
+        <span class="chip chip-cam">已语义打标</span>
+        {% endif %}
+      </div>
+
+      <!-- 当前镜头检视面板 (Clip Inspector) · 随播放指针实时联动 -->
+      {%- set s0 = shots[0] if (shots and shots | length > 0) else {} -%}
+      <div class="wb-inspector" id="wb-clip-inspector" aria-label="当前镜头检视">
+        <div class="wb-inspector-head">
+          <span class="wb-inspector-title">当前镜头</span>
+          <span class="wb-inspector-idx wb-mono" id="wb-inspector-idx">#{{ s0.idx if s0 else 0 }}</span>
+        </div>
+        <div class="wb-inspector-grid">
+          <div class="wb-inspector-cell">
+            <span class="wb-inspector-key">入点</span>
+            <span class="wb-inspector-val wb-mono" id="wb-inspector-in">{{ s0.tc_range.split(' – ')[0] if s0 else '—' }}</span>
+          </div>
+          <div class="wb-inspector-cell">
+            <span class="wb-inspector-key">出点</span>
+            <span class="wb-inspector-val wb-mono" id="wb-inspector-out">{{ s0.tc_range.split(' – ')[1] if s0 and ' – ' in s0.tc_range else '—' }}</span>
+          </div>
+          <div class="wb-inspector-cell">
+            <span class="wb-inspector-key">时长</span>
+            <span class="wb-inspector-val wb-mono" id="wb-inspector-dur">{{ s0.dur_text if s0 else '—' }}</span>
+          </div>
+          <div class="wb-inspector-cell">
+            <span class="wb-inspector-key">运镜</span>
+            <span class="wb-inspector-val" id="wb-inspector-motion">{{ s0.band_label if s0 else '—' }}</span>
+          </div>
+        </div>
+        <p class="wb-inspector-desc" id="wb-inspector-desc">{{ s0.description if s0 else '未打标镜头' }}</p>
+      </div>
+
+      <!-- 剪辑统计条 (Cut Stats) -->
+      <div class="wb-cut-stats">
+        <div class="wb-cut-stat">
+          <span class="wb-cut-stat-val wb-mono">{{ (wb.asl_sec if (wb and wb.asl_sec) else '—') }}{% if wb and wb.asl_sec %}<span class="wb-cut-stat-unit">s</span>{% endif %}</span>
+          <span class="wb-cut-stat-key">平均镜长 ASL</span>
+        </div>
+        <div class="wb-cut-stat">
+          <span class="wb-cut-stat-val wb-mono">{{ (wb.cut_per_min if (wb and wb.cut_per_min is not none) else '—') }}</span>
+          <span class="wb-cut-stat-key">切/分</span>
+        </div>
+        <div class="wb-cut-stat">
+          <span class="wb-cut-stat-val wb-mono">{{ (wb.favorite_count if (wb and wb.favorite_count is not none) else 0) }}</span>
+          <span class="wb-cut-stat-key">已收藏镜</span>
+        </div>
+        <div class="wb-cut-stat">
+          <span class="wb-cut-stat-val wb-mono">{{ (wb.semantic_cues if (wb and wb.semantic_cues is not none) else 0) }}</span>
+          <span class="wb-cut-stat-key">已打标镜</span>
+        </div>
+      </div>
+
+      <div class="wb-hero-stats">
+        <div class="wb-stat-cell">
+          <span class="wb-stat-label">镜头数</span>
+          <span class="wb-stat-val wb-mono">{{ (asset.shot_count if (asset and asset.shot_count is not none) else ((total if total is not none else (shots | length if shots else 0)))) | num }} <span class="wb-stat-unit">镜</span></span>
+        </div>
+        <div class="wb-stat-cell">
+          <span class="wb-stat-label">时长</span>
+          <span class="wb-stat-val wb-mono">{{ (asset.duration_text if (asset and asset.duration_text) else (asset.duration_sec | dur if (asset and asset.duration_sec) else '—')) }}</span>
+        </div>
+        <div class="wb-stat-cell">
+          <span class="wb-stat-label">分辨率</span>
+          <span class="wb-stat-val wb-mono">{% if asset and asset.width and asset.height %}{{ asset.width }}×{{ asset.height }}{% else %}—{% endif %}</span>
+        </div>
+        <div class="wb-stat-cell">
+          <span class="wb-stat-label">FPS</span>
+          <span class="wb-stat-val wb-mono">{% if asset and asset.fps %}{{ asset.fps | round(2) if asset.fps is number else asset.fps }}{% else %}—{% endif %}</span>
+        </div>
+        <div class="wb-stat-cell">
+          <span class="wb-stat-label">画质</span>
+          <span class="wb-stat-val">{% if asset and (asset.quality_label or asset.quality_status) %}{{ asset.quality_label or asset.quality_status }}{% else %}标准{% endif %}</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2.7 达芬奇快剪双轨时间线交互组件（DaVinci Dual-Track & Tick-based Timeline） -->
+  <section class="wb-timeline-section" id="wb-timeline-app" data-asset-id="{{ asset.id if asset else '' }}" data-duration="{{ asset.duration_sec if (asset and asset.duration_sec) else 0 }}" data-fps="{{ asset.fps if (asset and asset.fps) else '' }}"{% if asset and asset.fps_num is defined %} data-fps-num="{{ asset.fps_num }}" data-fps-den="{{ asset.fps_den }}"{% endif %} aria-label="专业快剪双轨时间线">
+    <div class="wb-timeline-header">
+      <div class="wb-filmstrip-title-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="M10 4v16"></path><path d="M14 4v16"></path></svg>
+        <h2 class="wb-filmstrip-title">达芬奇快剪页时间线 (Cut Page Timeline)</h2>
+        <span class="wb-filmstrip-badge" id="wb-timeline-shot-count">共 {{ (total if total is not none else (shots | length if shots else 0)) | num }} 镜</span>
+        <span class="chip chip-cam">双轨微缩尺 · 针状刻度 · 悬停微帧预览</span>
+      </div>
+      <div class="wb-timeline-toolbar">
+        <div class="wb-zoom-seg" role="group" aria-label="轨道缩放">
+          <button type="button" class="wb-zoom-btn" data-wb-zoom="1" aria-pressed="true" title="1x：全片铺满（1200px 轨 1px≈90ms）">1x</button>
+          <button type="button" class="wb-zoom-btn" data-wb-zoom="4" aria-pressed="false" title="4x：1px≈22ms">4x</button>
+          <button type="button" class="wb-zoom-btn" data-wb-zoom="16" aria-pressed="false" title="16x：1px < 一帧，帧级切点">16x</button>
+          <button type="button" class="wb-zoom-btn" data-wb-zoom="32" aria-pressed="false" title="32x：逐帧对齐">32x</button>
+        </div>
+        <button type="button" class="wb-timeline-cut-btn" id="wb-cut-btn" title="在当前指针处切开镜头 (快捷键 C)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>
+          <span>✂️ 切刀</span>
+          <kbd>C</kbd>
+        </button>
+        <button type="button" class="wb-timeline-cut-btn wb-timeline-merge-btn" id="wb-merge-btn" title="将当前镜头与右侧相邻镜头合并 (快捷键 Del)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+          <span>🔗 合并下一镜</span>
+          <kbd>Del</kbd>
+        </button>
+      </div>
+    </div>
+
+    <!-- 达芬奇双轨时间线主体 -->
+    <div class="wb-timeline-davinci-wrap">
+      <!-- 轨 1: 上方全片微缩鸟瞰尺 (Upper Entire-Clip Overview Strip) -->
+      <div class="wb-upper-track-container" title="全片微缩鸟瞰尺（点击快速定位）">
+        <div class="wb-track-badge">全片鸟瞰</div>
+        <div class="wb-upper-strip" id="wb-upper-strip">
+          {#- 几何契约：鸟瞰块一律绝对定位，left/width 都按真实时间。
+              绝不靠 flex 宽度累加 + min-width 兜底 —— 那会让短块顶开后面所有块。 -#}
+          {%- set total_dur = asset.duration_sec if (asset and asset.duration_sec and asset.duration_sec > 0) else (shots | map(attribute='dur_sec') | sum if shots else 1) -%}
+          {% for shot in shots %}
+          {%- set shot_dur = shot.dur_sec if (shot.dur_sec and shot.dur_sec > 0) else 1.0 -%}
+          {%- set shot_start = shot.start_sec if (shot.start_sec and shot.start_sec > 0) else 0.0 -%}
+          {%- set block_pct = (shot_dur * 100.0 / total_dur) | round(4) -%}
+          {%- set start_pct = (shot_start * 100.0 / total_dur) | round(4) -%}
+          <div class="wb-mini-block b-{{ shot.motion_band or 'unverified' }}" data-start="{{ shot_start }}" data-dur="{{ shot_dur }}" style="left:{{ start_pct }}%;width:{{ block_pct }}%;"></div>
+          {% endfor %}
+          <!-- 鸟瞰 CTI 指针 -->
+          <div class="wb-upper-cti" id="wb-upper-cti" style="left:0%;"></div>
+        </div>
+      </div>
+
+      <!-- 轨 2: 下方点状/针状详细剪辑轨 (Lower Detailed Tick-based Track) -->
+      <div class="wb-lower-track-container">
+        <!-- 缩放画布：刻度尺 + 详细轨同处一个横向滚动容器，缩放/滚动后仍逐像素对齐 -->
+        <div class="wb-zoom-scroll" id="wb-zoom-scroll">
+          <div class="wb-zoom-canvas" id="wb-zoom-canvas">
+            <!-- 点状时间刻度尺 -->
+            <div class="wb-timeline-ruler" id="wb-timeline-ruler" aria-hidden="true">
+              <!-- 刻度尺刻度由 JS 根据总时长与缩放档位动态生成 -->
+            </div>
+
+            <div class="wb-timeline-track" id="wb-timeline-track" role="slider" aria-label="视频时间轴" aria-valuemin="0" aria-valuemax="{{ asset.duration_sec if (asset and asset.duration_sec) else 0 }}" aria-valuenow="0">
+              <div class="wb-timeline-cti" id="wb-timeline-cti" style="left:0%;">
+                <span class="wb-cti-head"></span>
+              </div>
+              {% for shot in shots %}
+              {%- set shot_dur = shot.dur_sec if (shot.dur_sec and shot.dur_sec > 0) else 1.0 -%}
+              {%- set shot_start = shot.start_sec if (shot.start_sec and shot.start_sec > 0) else 0.0 -%}
+              {%- set block_pct = (shot_dur * 100.0 / total_dur) | round(4) -%}
+              {%- set start_pct = (shot_start * 100.0 / total_dur) | round(4) -%}
+              <div class="wb-timeline-block b-{{ shot.motion_band or 'unverified' }}{{ ' is-active' if loop.first else '' }}"
+                   id="wb-block-{{ shot.shot_id }}"
+                   data-shot-id="{{ shot.shot_id }}"
+                   data-idx="{{ shot.idx }}"
+                   data-start="{{ shot.start_sec }}"
+                   data-end="{{ shot.end_sec }}"
+                   data-dur="{{ shot.dur_sec }}"
+                   data-tc="{{ shot.tc_range }}"
+                   data-thumb="{{ shot.thumb_url }}"
+                   data-key="{{ shot.keyframe_url }}"
+                   data-desc="{{ shot.description or shot.frame_desc or '' }}"
+                   data-band-label="{{ shot.band_label or '强运镜' }}"
+                   data-scale-label="{{ shot.scale_label or '中景' }}"
+                   data-prompt-image="{{ shot.prompt_image or '' }}"
+                   data-prompt-video="{{ shot.prompt_video or '' }}"
+                   style="left:{{ start_pct }}%;width:{{ block_pct }}%;"
+                   title="#{{ shot.idx }} · {{ shot.tc_range }} · {{ shot.dur_text }} — 点击或按 C 键分割">
+                <div class="wb-tick-pin" aria-hidden="true"></div>
+                <img class="wb-block-thumb" src="{{ shot.thumb_url }}" alt="" loading="lazy">
+                <span class="wb-block-label">#{{ shot.idx }}</span>
+                <span class="wb-block-dur">{{ shot.dur_text }}</span>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 鼠标悬停刷带微帧预览浮层 (Hover Scrubbing Tooltip) -->
+      <div class="wb-scrub-tooltip" id="wb-scrub-tooltip" hidden aria-hidden="true">
+        <div class="wb-scrub-popover">
+          <div class="wb-scrub-img-wrap">
+            <img class="wb-scrub-img" id="wb-scrub-img" src="" alt="微帧缩略图预览">
+            <div class="wb-scrub-overlay-tc wb-mono" id="wb-scrub-tc">00:00:00:00</div>
+          </div>
+          <div class="wb-scrub-meta">
+            <span class="wb-scrub-shot-idx wb-mono" id="wb-scrub-idx">#0</span>
+            <span class="wb-scrub-desc" id="wb-scrub-desc">镜头微帧</span>
+          </div>
+        </div>
+        <div class="wb-scrub-arrow"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2.5 全链路流水线处理状态面板 (Pipeline Status Board · 弹性高度自适应) -->
+  {%- set pl = wb.pipeline if (wb and wb.pipeline) else {} -%}
+  {#- BGM 阶段真值：bgm_info 是识别结果真值，pipeline_status.bgm 只是缓存（可能陈旧成 pending）。
+      有 title 或 done → done；no_match（试过没命中）必须与 pending（还没试）分开，不许吞成「待识别」。 -#}
+  {%- set bgm_rec = (wb.bgm_info if (wb and wb.bgm_info) else {}) -%}
+  {%- set bgm_s = (bgm_rec.status | string | lower) if bgm_rec.status else '' -%}
+  {%- set bgm_cache = (pl.bgm | string | lower) if pl.bgm else '' -%}
+  {%- set bgm_state = 'done' if (bgm_rec.title or bgm_s == 'done' or (not bgm_s and bgm_cache == 'done')) else ('no_match' if (bgm_s == 'no_match' or (not bgm_s and bgm_cache == 'no_match')) else ('none' if (bgm_s == 'none' or (not bgm_s and bgm_cache == 'none')) else 'pending')) -%}
+  {%- set qw = pl.queue_watermark if (pl and pl.queue_watermark) else {} -%}
+  <section class="wb-pipeline-section wb-card" aria-label="全链路流水线处理状态">
+    <div class="wb-card-header">
+      <h2 class="wb-card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        <span>流水线多阶段处理看板</span>
+      </h2>
+      <span class="wb-card-extra">
+        {%- if qw and qw.text -%}
+        <span class="wb-queue-watermark">{{ qw.text }}</span>
+        {%- else -%}自动化生产状态{%- endif -%}
+      </span>
+    </div>
+    <div class="wb-card-body wb-pipeline-body">
+      <div class="wb-pipe-stage-grid">
+        <div class="wb-pipe-stage is-done">
+          <div class="wb-pipe-stage-head">
+            <span class="wb-pipe-stage-idx wb-mono">01</span>
+            <span class="wb-pipe-stage-name">切镜检测</span>
+          </div>
+          <div class="wb-pipe-stage-status">
+            <span class="pipe-badge pipe-{{ pl.scene_cut or 'done' }}">{{ '已完成 · ' ~ ((total if total is not none else (shots | length if shots else 0))) ~ ' 镜' if pl.scene_cut == 'done' or not pl.scene_cut else '处理中' }}</span>
+          </div>
+        </div>
+
+        <div class="wb-pipe-stage {% if pl.subtitles == 'done' %}is-done{% elif pl.subtitles == 'no_speech' %}is-none{% else %}is-pending{% endif %}">
+          <div class="wb-pipe-stage-head">
+            <span class="wb-pipe-stage-idx wb-mono">02</span>
+            <span class="wb-pipe-stage-name">字幕与转写</span>
+          </div>
+          <div class="wb-pipe-stage-status">
+            {#- 句数只许来自真实 SRT 块数（pipeline.subtitle_cue_count）；
+                「语义打标镜头数」与字幕句数毫无关系，拿它当句数就是假绿灯（t_2dbaaa0e）。
+                后端尚未重启/字段缺失时宁可不给数字（只写「已就绪」），也不编一个 0 出来。 -#}
+            {%- set cue_n = pl.subtitle_cue_count if (pl.subtitle_cue_count is defined and pl.subtitle_cue_count is not none) else none -%}
+            <span class="pipe-badge pipe-{{ pl.subtitles or 'done' }}">{% if pl.subtitles == 'done' %}已就绪{% if cue_n is not none %} · {{ cue_n }} 句{% endif %}{% elif pl.subtitles == 'no_speech' %}无人声对白{% else %}Whisper 语音转写排队中{% endif %}</span>
+          </div>
+        </div>
+
+        <div class="wb-pipe-stage {{ 'is-done' if bgm_state == 'done' else 'is-pending' }}">
+          <div class="wb-pipe-stage-head">
+            <span class="wb-pipe-stage-idx wb-mono">03</span>
+            <span class="wb-pipe-stage-name">BGM 听歌识曲</span>
+          </div>
+          <div class="wb-pipe-stage-status">
+            <span class="pipe-badge pipe-{{ bgm_state }}">{{ '已识别商业原曲' if bgm_state == 'done' else ('已尝试识曲 · 未命中商业曲' if bgm_state == 'no_match' else ('无商业 BGM' if bgm_state == 'none' else '待识别')) }}</span>
+          </div>
+        </div>
+
+        <div class="wb-pipe-stage is-progress">
+          <div class="wb-pipe-stage-head">
+            <span class="wb-pipe-stage-idx wb-mono">04</span>
+            <span class="wb-pipe-stage-name">语义打标 (VLM)</span>
+          </div>
+          <div class="wb-pipe-stage-status">
+            <span class="pipe-badge pipe-progress">{{ pl.tagging_progress.text if (pl and pl.tagging_progress and pl.tagging_progress.text) else ((wb.semantic_cues or 0) ~ '/' ~ (wb.shot_count if (wb and wb.shot_count is not none) else (shots | length if shots else 0)) ~ ' 镜') }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2.6 真实商业 BGM 歌曲识别与试听卡片 (多首原声歌单 Playlist Card) -->
+  {%- set bgm = wb.bgm_info if (wb and wb.bgm_info) else {} -%}
+  {%- set bgm_list = (bgm.bgm_playlist if (bgm and bgm.bgm_playlist) else (bgm.playlist if (bgm and bgm.playlist) else ([bgm] if (bgm and (bgm.title or bgm.artist)) else []))) -%}
+  {% if bgm_list and (bgm_list | length > 0) %}
+  <section class="wb-bgm-card" aria-label="商业 BGM 识别与试听卡片">
+    <div class="wb-bgm-header">
+      <div class="wb-filmstrip-title-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+        <h2 class="wb-filmstrip-title">全片商业原声歌单</h2>
+        <span class="wb-filmstrip-badge">{{ bgm_list | length }} 首</span>
+      </div>
+      <span class="chip chip-cam">3~5 分钟多点滑动窗口识别</span>
+    </div>
+    <div class="wb-bgm-playlist-container">
+      {% for item in bgm_list %}
+      {%- set match_label = item.match_tc if item.match_tc else ('全片 ' ~ (asset.duration_text if (asset and asset.duration_text) else '')) -%}
+      <div class="wb-bgm-body{{ ' is-playing' if loop.first and false else '' }}">
+        <div class="wb-bgm-cover">
+          {% if item.cover_url %}
+          <img class="wb-bgm-cover-img" src="{{ item.cover_url }}" alt="{{ item.title }} 封面" loading="lazy" decoding="async">
+          {% else %}
+          <div class="wb-bgm-nocover">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="2.5"></circle></svg>
+          </div>
+          {% endif %}
+        </div>
+        <div class="wb-bgm-info">
+          <div class="wb-bgm-title-row">
+            <h3 class="wb-bgm-title" title="{{ item.title or '未知曲名' }}">{{ item.title or '未知曲名' }}</h3>
+            <span class="wb-bgm-tc wb-mono">{{ match_label }}{% if item.match_tc %} 起{% endif %}</span>
+          </div>
+          <p class="wb-bgm-artist">{{ item.artist or '未知艺术家' }}</p>
+        </div>
+        <div class="wb-bgm-actions">
+          {% if item.preview_url %}
+          <audio id="wb-bgm-audio-{{ loop.index }}" src="{{ item.preview_url }}" preload="none"></audio>
+          <button type="button" class="wb-btn wb-btn-primary wb-btn-sm wb-audio-play-btn"{% if loop.first %} id="wb-bgm-play-btn"{% endif %} data-audio-src="{{ item.preview_url }}" aria-label="原曲试听 {{ item.title }}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            <span>🎧 原曲试听</span>
+          </button>
+          {% elif item.shazam_url %}
+          <a class="wb-btn wb-btn-primary wb-btn-sm" href="{{ item.shazam_url }}" target="_blank" rel="noopener noreferrer" title="在 Shazam / Apple Music 中试听与查看全曲">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+            <span>🎧 原曲试听</span>
+          </a>
+          {% endif %}
+          <button type="button" class="wb-btn wb-btn-secondary wb-btn-sm wb-copy" data-copy-text="{{ item.title }} - {{ item.artist }}" data-copy="{{ item.title }} - {{ item.artist }}" title="收藏该曲目至灵感库">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            <span>⭐ 收藏至灵感库</span>
+          </button>
+          {% if item.apple_music_url %}
+          <a class="wb-bgm-icon-link" href="{{ item.apple_music_url }}" target="_blank" rel="noopener noreferrer" title="Apple Music 全曲">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+          </a>
+          {% endif %}
+          {% if item.shazam_url %}
+          <a class="wb-bgm-icon-link" href="{{ item.shazam_url }}" target="_blank" rel="noopener noreferrer" title="Shazam 曲目详情">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          </a>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 3. 四宫格工作区 -->
+  <div class="wb-grid">
+    <!-- 卡片 A: 字幕 SRT -->
+    {%- set sub_lines = (wb.subtitle_lines or []) if wb else [] -%}
+    <article class="wb-card">
+      <div class="wb-card-header">
+        <h2 class="wb-card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          <span>字幕 SRT</span>
+        </h2>
+        <span class="wb-card-extra">共 {{ sub_lines | length }} 句</span>
+      </div>
+
+      <div class="wb-card-body">
+        {% if sub_lines and (sub_lines | length > 0) %}
+        <div class="wb-sub-list" data-sub-scroll>
+          {% for line in sub_lines %}
+          <div class="wb-sub-line" data-sub-start="{{ line.start or 0 }}" data-sub-end="{{ line.end or 0 }}">
+            <span class="wb-sub-tc wb-mono">{{ line.tc or '00:00.000' }}</span>
+            <span class="wb-sub-text">{{ line.text }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="wb-card-empty" style="padding:28px 16px;text-align:center;">
+          {% if wb and wb.subtitles_status == 'no_speech' %}
+          <p style="color:var(--fg-dim);font-weight:600;font-size:14px;margin-bottom:6px;">本片无人声对白（Whisper 已判定无语音）</p>
+          <p style="color:var(--fg-faint);font-size:12px;margin:0;">没有字幕是正确的：本片没有对白可转写，不是转写失败，也不是还在排队</p>
+          {% else %}
+          <p style="color:#f59e0b;font-weight:600;font-size:14px;margin-bottom:6px;">Whisper 语音转写排队中（稍后生成真实对白）</p>
+          <p style="color:var(--fg-faint);font-size:12px;margin:0;">遵循行业工业级标准，严禁视觉提示词伪造冒充台词轨</p>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="wb-card-footer">
+        {%- set copy_lines = [] -%}
+        {%- if sub_lines and (sub_lines | length > 0) -%}
+          {%- for l in sub_lines -%}
+            {%- set txt = l.text if (l.text and l.text | trim != '') else ('[镜头 ' ~ (l.idx or loop.index) ~ ']') -%}
+            {%- set _ = copy_lines.append((l.tc or '') ~ ' ' ~ txt) -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {%- set full_sub_text = copy_lines | join('\n') -%}
+        <button type="button" class="wb-btn wb-btn-secondary wb-copy" data-copy-text="{{ full_sub_text }}" data-copy="{{ full_sub_text }}" title="复制全部字幕为纯文本">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          <span>复制全部字幕</span>
+        </button>
+        <a class="wb-btn wb-btn-primary" href="/api/assets/{{ asset.id if asset else '' }}/subtitles.srt" download title="导出标准 SRT 字幕文件">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>导出 .srt</span>
+        </a>
+      </div>
+    </article>
+
+    <!-- 卡片 B: 节奏与 BGM 结构 -->
+    <article class="wb-card">
+      <div class="wb-card-header">
+        <h2 class="wb-card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+          <span>节奏与 BGM 结构</span>
+        </h2>
+        <span class="wb-card-extra">剪辑动力学</span>
+      </div>
+
+      <div class="wb-card-body">
+        <div class="wb-beat-stats">
+          <div class="wb-beat-metric">
+            <span class="wb-beat-metric-label">平均镜长 (ASL)</span>
+            <span class="wb-beat-metric-val wb-mono">ASL {{ (wb.asl_text if (wb and wb.asl_text) else (wb.asl_sec ~ 's' if (wb and wb.asl_sec) else '—')) }}</span>
+          </div>
+          <div class="wb-beat-metric">
+            <span class="wb-beat-metric-label">剪辑速率</span>
+            <span class="wb-beat-metric-val wb-mono">{{ (wb.cut_per_min if (wb and wb.cut_per_min is not none) else '—') }} <span class="wb-stat-unit">切/分</span></span>
+          </div>
+          <div class="wb-beat-metric">
+            <span class="wb-beat-metric-label">语义字幕</span>
+            <span class="wb-beat-metric-val wb-mono">{{ (wb.semantic_cues if (wb and wb.semantic_cues is not none) else 0) }} <span class="wb-stat-unit">条</span></span>
+          </div>
+        </div>
+
+        {%- set rhythm_list = (wb.rhythm or []) if wb else [] -%}
+        {%- set motion_list = (wb.motion or []) if wb else [] -%}
+        {% if (rhythm_list and rhythm_list | length > 0) or (motion_list and motion_list | length > 0) %}
+        <div class="wb-dist-wrap">
+          {% if rhythm_list and rhythm_list | length > 0 %}
+          <div class="wb-dist-group">
+            <div class="wb-dist-group-title">节奏分布</div>
+            {% for r in rhythm_list %}
+            <div class="wb-dist-row">
+              <span class="wb-dist-label">{{ r.label or r.key }}</span>
+              <div class="wb-dist-bar-track">
+                <span class="wb-dist-bar-fill fill-amber" style="width:{{ r.pct if r.pct is defined else 0 }}%"></span>
+              </div>
+              <span class="wb-dist-val wb-mono">{{ r.count }} <span class="wb-dist-pct">({{ r.pct }}%)</span></span>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          {% if motion_list and motion_list | length > 0 %}
+          <div class="wb-dist-group">
+            <div class="wb-dist-group-title">运动强度</div>
+            {% for m in motion_list %}
+            <div class="wb-dist-row">
+              <span class="wb-dist-label">{{ m.label or m.key }}</span>
+              <div class="wb-dist-bar-track">
+                <span class="wb-dist-bar-fill fill-motion-{{ m.key or 'strong' }}" style="width:{{ m.pct if m.pct is defined else 0 }}%"></span>
+              </div>
+              <span class="wb-dist-val wb-mono">{{ m.count }} <span class="wb-dist-pct">({{ m.pct }}%)</span></span>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="wb-card-empty">
+          <p>该片尚未语义打标</p>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="wb-card-footer" style="justify-content:flex-start;">
+        <p class="wb-beat-note">{{ (wb.beat.note if (wb and wb.beat and wb.beat.note) else '基于视频镜头剪辑点与音频节拍提取分析') }}</p>
+      </div>
+    </article>
+
+    <!-- 卡片 C: 调色方案 · LUT 建议 -->
+    <article class="wb-card">
+      <div class="wb-card-header">
+        <h2 class="wb-card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 1 0 20Z"></path></svg>
+          <span>调色方案 · LUT 建议</span>
+        </h2>
+        <span class="wb-card-extra">色彩基调</span>
+      </div>
+
+      <div class="wb-card-body">
+        <div class="wb-lut-hero">
+          <span class="wb-lut-name">{{ (wb.lut.name if (wb and wb.lut and wb.lut.name) else '标准电影调色方案') }}</span>
+          <span class="wb-lut-family-badge">{{ (wb.lut.family if (wb and wb.lut and wb.lut.family) else 'Rec.709') }}</span>
+        </div>
+
+        <div class="wb-param-list">
+          <div class="wb-param-row">
+            <span class="wb-param-key">对比度 / Contrast</span>
+            <span class="wb-param-val wb-mono">{{ (wb.lut.contrast if (wb and wb.lut and wb.lut.contrast is defined and wb.lut.contrast is not none) else '标准 (+1.05)') }}</span>
+          </div>
+          <div class="wb-param-row">
+            <span class="wb-param-key">色温基准 / Temp</span>
+            <span class="wb-param-val wb-mono">{{ (wb.lut.temp if (wb and wb.lut and wb.lut.temp is defined and wb.lut.temp is not none) else '5600K 暖中性') }}</span>
+          </div>
+          <div class="wb-param-row">
+            <span class="wb-param-key">饱和度 / Saturation</span>
+            <span class="wb-param-val wb-mono">{{ (wb.lut.saturation if (wb and wb.lut and wb.lut.saturation is defined and wb.lut.saturation is not none) else '中等 (95%)') }}</span>
+          </div>
+        </div>
+
+        {%- set colors_list = (wb.colors or []) if wb else [] -%}
+        {%- set lut_info = wb.lut if (wb and wb.lut) else {} -%}
+        <div style="margin-bottom:10px;display:flex;align-items:center;gap:6px;">
+          <span class="pipe-badge {{ 'pipe-done' if lut_info.status == 'generated' else 'pipe-pending' }}">
+            {{ 'AI 镜头聚类生成' if lut_info.status == 'generated' else '默认中性占位' }}
+          </span>
+          <span style="font-size:11px;color:var(--fg-dim);">{{ lut_info.basis or 'Rec.709 中性占位' }}</span>
+        </div>
+        {% if colors_list and (colors_list | length > 0) %}
+        <div class="wb-color-chips">
+          {% for c in colors_list[:6] %}
+          <span class="wb-color-chip">
+            <span>{{ c.value or c.label }}</span>
+            <span class="wb-mono wb-color-cnt">{{ c.count if c.count is defined else (c.pct ~ '%' if c.pct is defined else '') }}</span>
+          </span>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="wb-card-empty" style="min-height:70px;margin-bottom:12px;">
+          <p>该片尚未语义打标</p>
+        </div>
+        {% endif %}
+
+        {%- set prompt_image_val = (wb.lut.prompt_image if (wb and wb.lut and wb.lut.prompt_image) else (wb.lut.prompt if (wb and wb.lut and wb.lut.prompt) else 'Cinematic film photograph, natural soft highlights, balanced shadows, Kodak 2383 look, 35mm lens, 16:9')) -%}
+        {%- set prompt_video_val = (wb.lut.prompt_video if (wb and wb.lut and wb.lut.prompt_video) else '[Camera Motion]: Cinematic smooth camera move. [Scene Dynamics]: Natural fluid motion, photorealistic physics. [Lighting & Mood]: Balanced cinematic grading, high fidelity, 60fps.') -%}
+        <div class="wb-prompt-box">
+          <div class="wb-prompt-header">
+            <span class="wb-prompt-label">🎨 画面生成提示词 (FLUX.1 / Midjourney v6+ / JoyCaption范式)</span>
+          </div>
+          <code class="wb-prompt">{{ prompt_image_val }}</code>
+        </div>
+        <div class="wb-prompt-box" style="margin-top:10px;">
+          <div class="wb-prompt-header">
+            <span class="wb-prompt-label">🎥 视频生成动力学提示词 (可灵 Kling / Runway Gen-3 / Sora范式)</span>
+          </div>
+          <code class="wb-prompt">{{ prompt_video_val }}</code>
+        </div>
+      </div>
+
+      <div class="wb-card-footer" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;">
+        <button type="button" class="wb-btn wb-btn-secondary wb-copy" data-copy-text="{{ prompt_image_val }}" data-copy="{{ prompt_image_val }}" title="复制画面生图提示词 (FLUX/MJ)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          <span>复制生图 Prompt</span>
+        </button>
+        <button type="button" class="wb-btn wb-btn-secondary wb-copy" data-copy-text="{{ prompt_video_val }}" data-copy="{{ prompt_video_val }}" title="复制视频时序动力学提示词 (可灵/Runway)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          <span>复制生视频 Prompt</span>
+        </button>
+      </div>
+    </article>
+
+    <!-- 卡片 D: 达芬奇时间线导出 -->
+    <article class="wb-card">
+      <div class="wb-card-header">
+        <h2 class="wb-card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="2" y1="7" x2="7" y2="7"></line><line x1="2" y1="17" x2="7" y2="17"></line><line x1="17" y1="17" x2="22" y2="17"></line><line x1="17" y1="7" x2="22" y2="7"></line></svg>
+          <span>达芬奇时间线导出</span>
+        </h2>
+        <span class="wb-card-extra">DaVinci Resolve 专线</span>
+      </div>
+
+      <div class="wb-card-body">
+        <div class="wb-export-list">
+          <div class="wb-export-item">
+            <div class="wb-export-item-info">
+              <span class="wb-export-item-title">EDL · CMX3600 切点</span>
+              <span class="wb-export-item-desc">标准剪辑时间线序列，DaVinci Resolve / Premiere 即拖即切</span>
+            </div>
+            <a class="wb-btn wb-btn-secondary wb-btn-sm" href="/api/assets/{{ asset.id if asset else '' }}/timeline.edl" download>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              <span>下载</span>
+            </a>
+          </div>
+
+          <div class="wb-export-item">
+            <div class="wb-export-item-info">
+              <span class="wb-export-item-title">CSV · 标记点</span>
+              <span class="wb-export-item-desc">镜头分段元数据与打标，DaVinci 颜色标记点 (Marker) 轨道</span>
+            </div>
+            <a class="wb-btn wb-btn-secondary wb-btn-sm" href="/api/assets/{{ asset.id if asset else '' }}/timeline.csv" download>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              <span>下载</span>
+            </a>
+          </div>
+
+          <div class="wb-export-item">
+            <div class="wb-export-item-info">
+              <span class="wb-export-item-title">SRT · 字幕轨</span>
+              <span class="wb-export-item-desc">对齐全片分镜的时间轴字幕，直接挂载达芬奇字幕轨</span>
+            </div>
+            <a class="wb-btn wb-btn-secondary wb-btn-sm" href="/api/assets/{{ asset.id if asset else '' }}/subtitles.srt" download>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              <span>下载</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="wb-card-footer">
+        <a class="wb-btn wb-btn-secondary" href="/api/assets/{{ asset.id if asset else '' }}/timeline.csv" download>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>CSV</span>
+        </a>
+        <a class="wb-btn wb-btn-primary" href="/api/assets/{{ asset.id if asset else '' }}/timeline.edl" download>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>导出 EDL</span>
+        </a>
+      </div>
+    </article>
+
+    <!-- 卡片 E: 拆镜检测器（本条覆盖，）
+         「这条用的是哪个档位」= shots.detector 的事实（后端按 asset 聚合后下发）；
+         覆盖选择 = 单条覆盖，只影响这一条的重拆，**不改全局默认**。
+         档位可用性一律由 /api/detectors 实时探测决定，模板里不写死。 -->
+    <article class="wb-card wb-card--wide" data-wb-detector
+             data-asset-id="{{ asset.id if asset else '' }}"
+             data-endpoint="/api/detectors">
+      <div class="wb-card-header">
+        <h2 class="wb-card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><path d="M8.12 8.12 12 12"></path><path d="M20 4 8.12 15.88"></path><circle cx="6" cy="18" r="3"></circle><path d="M14.8 14.8 20 20"></path></svg>
+          <span>拆镜检测器（本条）</span>
+        </h2>
+        <span class="wb-card-extra" data-det-state>读取中…</span>
+      </div>
+      <div class="wb-card-body">
+        <p class="det-usage" data-det-usage>正在读取本条镜头的检测器…</p>
+        <div class="det-choices" role="radiogroup" aria-label="本条拆镜档位" aria-busy="true"></div>
+        <p class="det-note">只影响这一条的重拆，不改全局默认；不可用档位按本机能力实时禁用。</p>
+      </div>
+    </article>
+  </div>
+
+  <!-- 4. 镜头序列胶片条 -->
+  <section class="wb-filmstrip-section" aria-label="镜头序列胶片条">
+    <div class="wb-filmstrip-header">
+      <div class="wb-filmstrip-title-wrap">
+        <h2 class="wb-filmstrip-title">镜头序列</h2>
+        <span class="wb-filmstrip-badge">共 {{ (total if total is not none else (shots | length if shots else 0)) | num }} 镜</span>
+      </div>
+      <a class="wb-link-arrow" href="/shots/all?asset_id={{ asset.id if asset else '' }}">进入镜头检索 &rarr;</a>
+    </div>
+
+    {% if shots and (shots | length > 0) %}
+    <div class="wb-filmstrip-track">
+      {% for shot in shots %}
+      <div class="wb-filmstrip-item">
+        <div class="wb-filmstrip-thumb-box wb-shot" data-shot-id="{{ shot.shot_id }}" data-wb-goto-shots="{{ asset.id if asset else '' }}" role="button" tabindex="0" title="第 {{ shot.idx }} 镜 · {{ shot.tc_range }} ({{ shot.dur_text }}) — 点击进入该片镜头检索">
+          <img class="wb-filmstrip-img" src="{{ shot.thumb_url }}" alt="第 {{ shot.idx }} 镜" width="160" height="90" loading="lazy" decoding="async">
+          {% if shot.is_favorite %}
+          <span class="wb-filmstrip-star" title="已收藏">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+          </span>
+          {% endif %}
+          {% if shot.dur_text %}
+          <span class="wb-filmstrip-dur">{{ shot.dur_text }}</span>
+          {% endif %}
+          <span class="wb-filmstrip-edge b-{{ shot.motion_band or 'unverified' }}"></span>
+        </div>
+        <div class="wb-filmstrip-meta">
+          <span class="wb-filmstrip-idx wb-mono">#{{ shot.idx }}</span>
+          <span class="wb-filmstrip-tc wb-mono">{{ shot.tc_range }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="wb-card-empty" style="min-height:90px;">
+      <p>暂无镜头数据</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block page_scripts %}<script src="/static/detector-picker.js?v=5" defer></script>{% endblock %}

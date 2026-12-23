@@ -1,0 +1,49 @@
+# 数据许可 — 技法字典 CC BY 4.0
+
+本仓是**一个仓、两套权利**：
+
+| 层 | 文件 | 许可 |
+| --- | --- | --- |
+| 代码 | 除下列数据外的全部源码 / 模板 / 脚本 / 迁移 | [Apache-2.0](LICENSE) |
+| 技法字典 | `schema/023_cinematic_techniques.sql` 的字典内容 | **CC BY 4.0**（本文件） |
+| 其余数据 | 镜头标注、原片、关键帧、截图、第三方索引 | **不在任何开源许可范围内**，见 [`LICENSE-NOTICE.md`](LICENSE-NOTICE.md) |
+
+## 授权范围（这是什么）
+
+`schema/023_cinematic_techniques.sql` 里 **60 条**技法条目的以下字段，按
+[Creative Commons Attribution 4.0 International（CC BY 4.0）](https://creativecommons.org/licenses/by/4.0/deed.zh-hans)
+授权，可自由复制、改编、商用、再分发：
+
+- `kind` / `code`（技法域与取值）
+- `name_zh` / `name_en`（技法名）
+- `prompt_fragment` / `prompt_fragment_zh`（prompt 片段，**本仓自写**）
+- `note`（用法提示）
+
+CC BY 4.0 全文：<https://creativecommons.org/licenses/by/4.0/legalcode.zh-hans>
+
+## 署名要求
+
+再分发或改编时请保留下面这段署名（可放在文档、页面页脚或 README 里）：
+
+> 技法字典来自 **UpinStudio** — <https://github.com/yuymf/UpinStudio>
+> （`schema/023_cinematic_techniques.sql`），依 CC BY 4.0 使用。
+
+改过内容请在署名后加一句「已修改」并简述改动。不要求提供链接回本站，但**必须**能指向
+上述来源，让人能核对原始片段。
+
+## 不在本许可范围内（重要）
+
+CC BY 4.0 **只覆盖上面那 60 条字典内容**。同一张表或同一份导出里如果随附了：
+
+- 镜头切分与标注（`shots` 行、`shots.tags` 的取值、评分与派生 prompt 结果）；
+- 原片、关键帧、缩略图、字幕；
+- 音效索引与试听链接；
+
+这些**不随字典授权**，权利状态见 [`LICENSE-NOTICE.md`](LICENSE-NOTICE.md)。换句话说：
+**字典可以随便拿去做自己的 prompt 库；片子与标注不行。**
+
+## 与代码许可的关系
+
+同一份文件里既有代码也有数据时，取**用途最近**的那一份：`schema/023_cinematic_techniques.sql`
+是数据（CC BY 4.0），`panel/prompt_template.py` 消费它是代码（Apache-2.0）。
+两者不冲突，也不互相扩张授权范围。

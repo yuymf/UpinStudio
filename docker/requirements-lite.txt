@@ -1,0 +1,22 @@
+# UpinStudio · CPU 版运行时依赖（容器专用，刻意极薄）
+#
+# 只有面板浏览 + 导入 + CPU 处理腿需要的东西。**不装** cv2 / numpy / av / playwright
+# / torch —— 那是设计逆向与 AI 打标（Full）的东西。
+#
+# 结论：Lite 加了处理腿（切镜/关键帧/缩略图）后**一个包都不用加**。
+# 依据不是推测，是验收容器里的取证：
+#   cv2: absent / numpy: absent / av: absent / playwright: absent / torch: absent
+#   —— 就是在这样一个容器里，3 支真实短片（含 1 支无音轨）完成了入库+切镜+关键帧+缩略图。
+# `scripts/scene_worker.py` 的 Lite 链路只 subprocess 调 ffmpeg/ffprobe（零模型、零重依赖）；
+# `scripts/media_fingerprint.py` 里 cv2/numpy 都在 try/except 后面，缺了就诚实写 NULL。
+# 所以这里加 numpy 只会白涨 ~40MB 并让「Lite = 无重依赖」这句话失去意义。
+#
+# 版本与生产 venv（Python 3.11.15）对齐，避免「本地能跑、镜像炸」。
+fastapi==0.156.1
+uvicorn==0.54.0
+jinja2==3.1.6
+psycopg[binary]==3.3.6
+httpx==0.28.1
+# 本地导入需要它：POST /api/import/upload 的 multipart 解析。
+# Lite 镜像正是「装了镜像只能看空库」的那个场景，导入是它的核心入口，必须带上。
+python-multipart==0.0.32

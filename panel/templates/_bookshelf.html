@@ -1,0 +1,93 @@
+{#- 书架画册陈列组件（Bookshelf Grid）
+    「共 N 个专柜」汇总已并入页头第二行 chips 行尾（见 assets.html header_sub），
+    这里只在有搜索词/耗时这类额外信息时才渲染结果头，避免首屏多出一层文字。 -#}
+{%- if (q is defined and q) or (took_ms is defined and took_ms is not none) -%}
+<div class="result-head bookshelf-head">
+  <div class="result-head-info">
+    <span>
+      {%- if q %}匹配 &quot;{{ q }}&quot;{% endif -%}
+      {#- 真实命中专柜数：优先用后端过滤后的总数（total_shelves，assets_view 已透传）；
+          拿不到时退到 bookshelf_items —— 它是当前页切片（SHELF_PAGE_SIZE），
+          只有单页时才等于命中总数，多页时不编数字、宁可不写（卡 t_637d31e6 第 6 条）。
+          仅画册层（assets.html 传了 shelf_base）加这条，/shots 的同一 include 保持原样。 -#}
+      {%- if q and shelf_base is defined and shelf_base and bookshelf_items and (total_shelves is defined and total_shelves is not none) %} · {{ total_shelves }} 个专柜
+      {%- elif q and shelf_base is defined and shelf_base and bookshelf_items and (pages is not defined or pages <= 1) %} · {{ bookshelf_items | length }} 个专柜{% endif -%}
+      {%- if q and took_ms is defined and took_ms is not none %} · {% endif -%}
+      {%- if took_ms is defined and took_ms is not none %}耗时 {{ took_ms }}ms{% endif -%}
+    </span>
+  </div>
+</div>
+{%- endif -%}
+
+{%- if bookshelf_items and bookshelf_items | length > 0 -%}
+<div class="bookshelf-grid" role="region" aria-label="书架精品画册陈列">
+  {%- for item in bookshelf_items %}
+  <a class="shelf-card" href="{{ (shelf_base if shelf_base is defined and shelf_base else '/shots/') ~ view }}?shelf={{ item.key }}{% if q %}&amp;q={{ q | urlencode }}{% endif %}" data-shelf-key="{{ item.key }}" aria-label="{{ item.label }}专柜，共 {{ item.shot_count | num }} 个镜头">
+    <div class="shelf-book-cover">
+      <span class="shelf-spine" aria-hidden="true"></span>
+      {%- set prevs = item.previews or [] -%}
+      {%- if prevs | length > 0 -%}
+        {%- if prevs | length > 2 -%}
+          <div class="shelf-layer shelf-layer-2" aria-hidden="true">
+            <img class="shelf-layer-img" src="{{ prevs[2].thumb_url }}"
+                 srcset="{{ prevs[2].thumb_url }} 160w, {{ prevs[2].keyframe_url }} 1280w"
+                 sizes="(max-width:560px) 44vw,240px" loading="lazy" decoding="async" alt="">
+          </div>
+        {%- endif -%}
+        {%- if prevs | length > 1 -%}
+          <div class="shelf-layer shelf-layer-1" aria-hidden="true">
+            <img class="shelf-layer-img" src="{{ prevs[1].thumb_url }}"
+                 srcset="{{ prevs[1].thumb_url }} 160w, {{ prevs[1].keyframe_url }} 1280w"
+                 sizes="(max-width:560px) 44vw,240px" loading="lazy" decoding="async" alt="">
+          </div>
+        {%- endif -%}
+        <div class="shelf-layer shelf-layer-main">
+          <img class="shelf-layer-img" src="{{ prevs[0].thumb_url }}"
+               srcset="{{ prevs[0].thumb_url }} 160w, {{ prevs[0].keyframe_url }} 1280w"
+               sizes="(max-width:560px) 44vw,280px" loading="lazy" decoding="async" alt="{{ item.label }} 封面">
+        </div>
+      {%- else -%}
+        <div class="shelf-placeholder" aria-hidden="true">
+          <svg class="shelf-placeholder-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+          <span class="shelf-placeholder-text">暂无镜头预览</span>
+        </div>
+      {%- endif -%}
+    </div>
+    <div class="shelf-info">
+      <div class="shelf-info-top">
+        <h3 class="shelf-title">{{ item.label }}</h3>
+        <span class="shelf-badge">{{ item.shot_count | num }} 个镜头{% if item.asset_count is defined and item.asset_count is not none and item.asset_count > 0 %} · {{ item.asset_count | num }} 支视频{% endif %}</span>
+      </div>
+      {%- if item.subclasses and item.subclasses | length > 0 -%}
+      <div class="shelf-subclasses" aria-label="二级分类">
+        {%- for sub in item.subclasses[:4] -%}
+        <span class="shelf-subclass-pill">{{ sub.label }}</span>
+        {%- endfor -%}
+      </div>
+      {%- endif -%}
+    </div>
+  </a>
+  {%- endfor %}
+</div>
+{%- else -%}
+<div class="empty" role="status">
+  {%- if q is defined and q %}
+  <h2 class="empty-title">没有匹配 &quot;{{ q }}&quot; 的视频</h2>
+  <p class="empty-text">换个关键词，或清空搜索词看全部专柜。</p>
+  <div class="empty-actions" style="margin-top:16px;">
+    {#- 清空搜索词：只去 q，其余筛选（画册层的 quality/motion/tagged/下钻 shelf）保留。
+        链接由 assets.html 算好（_qless_href）；/shots 那边没有这个变量，回落到书架首页。 -#}
+    <a class="btn" href="{{ _qless_href if _qless_href is defined else ((shelf_base if shelf_base is defined and shelf_base else '/shots/') ~ view) }}" id="empty-clear-btn">清空搜索词</a>
+  </div>
+  {%- else %}
+  <h2 class="empty-title">没有匹配的专柜</h2>
+  <p class="empty-text">缩短或更换搜索关键词。</p>
+  <div class="empty-actions" style="margin-top:16px;">
+    <a class="btn" href="{{ (shelf_base if shelf_base is defined and shelf_base else '/shots/') ~ view }}" id="empty-clear-btn">清空专柜搜索词</a>
+  </div>
+  {%- endif %}
+</div>
+{%- endif -%}

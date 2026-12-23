@@ -1,0 +1,19 @@
+# 镜像构建上下文裁剪：只让 Dockerfile 看得见运行时该有的东西。
+# 注意：不排除 panel/ scripts/ schema/ vendor/ docker/（那是产品本体）。
+.git
+.gitignore
+.venv
+.env
+.env.*
+!.env.example
+var/
+data/
+pgdata/
+tests/
+docs/
+*.md
+__pycache__/
+*.pyc
+.pytest_cache/
+work/
+config/local/

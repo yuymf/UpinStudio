@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
+<title>{% block title %}UpinStudio · {{ title }}{% endblock %}</title>
+<link rel="icon" type="image/png" sizes="256x256" href="/static/hub-avatar-256.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+<script src="/static/theme.js?v={{ asset_v.theme_js }}"></script>
+<link rel="stylesheet" href="/static/theme.css?v={{ asset_v.theme_css }}">
+
+</head>
+<body data-page="{% block page_id %}{% endblock %}">
+<header class="top">
+<div class="top-main">
+  {#- 外壳切 VoiceStudio 版式 —— 顶栏 52px 只放品牌 + 动作组；
+      四个主视图与账户 / 设置移到左侧栏 nav.tabs.snav（.tabs/.tab 保持为兼容别名，
+      4 条主视图仍是 nav.tabs 的直接子元素）。品牌显示名由用户拍板为 UpinStudio。 -#}
+  <a class="brand" href="/" title="UpinStudio · 灵感视界（回到视频画册）">
+    <img class="brand-avatar" src="/static/hub-avatar-256.png" width="20" height="20" alt="UpinStudio IP · 胶卷小柴犬" decoding="async">
+    <span class="brand-wordmark">UpinStudio</span>
+  </a>
+  <div class="top-actions">
+    <!-- 右上角「流水线提醒」：一句人话 + 阶段微条；点开是细账 -->
+    <div class="radar-trigger-wrapper" style="position:relative;">
+      <button type="button" class="radar-btn" id="radar-toggle-btn" data-state="working"
+              aria-label="流水线提醒" aria-haspopup="dialog" aria-expanded="false" title="流水线提醒">
+        <span class="radar-glyph" aria-hidden="true">
+          <span class="radar-beacon"><span class="radar-dot is-running" id="tag-dot"></span></span>
+          <svg class="radar-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+        </span>
+        <span class="radar-label" id="radar-summary-btn-text">正在处理</span>
+        <span class="radar-sub" id="radar-summary-sub"></span>
+        <span class="radar-stages" id="radar-stage-bars" hidden aria-hidden="true"></span>
+        <svg class="radar-caret" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </button>
+
+      <!-- 流水线细账弹窗：只铺「还有活 / 出错」的阶段，做完的收成底部一行 -->
+      <div class="hud-popover" id="pipeline-hud" hidden role="dialog" aria-label="流水线进度">
+        <div class="hud-header">
+          <div class="hud-head-main">
+            <div class="hud-headline-row">
+              <span class="hud-headline" id="hud-headline">正在读取</span>
+              <span class="hud-headline-sub" id="hud-headline-sub"></span>
+            </div>
+            <div class="hud-rail" id="hud-rail" aria-label="各阶段状态"></div>
+          </div>
+          <button type="button" class="hud-close-btn" id="hud-close-btn" aria-label="关闭">&times;</button>
+        </div>
+        <div class="hud-degrade" id="hud-degrade-note" hidden>此版本不含 AI 打标：导入的素材不会自动生成语义标注，其余功能照常。</div>
+        <div class="hud-body" id="hud-tasks-container">
+          <div class="hud-finish hud-finish-quiet">
+            <div class="hud-finish-sub">正在读取进度…</div>
+          </div>
+        </div>
+        <div class="hud-gone" id="hud-done-strip" hidden></div>
+      </div>
+    </div>
+
+    <!-- 兼容既有用例/无头爬虫的隐藏语义监控节点 (数据与 HUD 实时同源)。
+         schema v3：camera 口径已剥离（不再更新），只保留 semantic 口径节点。 -->
+    <div class="sr-only" aria-hidden="true">
+      <span id="tag-status-text">打标中</span>
+      <span id="tag-sem-text">{% if stats and stats.desc_tagged is defined %}{{ stats.desc_tagged | num }} · {{ stats.desc_tagged_pct }}%{% else %}-- · --%{% endif %}</span>
+      <span id="tag-eta-text">ETA: --</span>
+    </div>
+
+    <button type="button" class="import-trigger-btn" id="import-btn" aria-label="导入素材">
+      <svg class="lucide-import" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+      <span>导入素材</span>
+    </button>
+    {#- 二次交付：账户入口 = 始终可见的账户 chip（头像 + 身份名 + 折叠箭头）。
+        姓名/鉴权模式由 /api/session 的真实值填（account-menu.js）；接口读不到就只留「账户」这个
+        中性标签，绝不摆看似合理的假身份。退出登录同理：只在 auth_mode=single-password 时出现。
+        位置按 VoiceStudio 实测：紧挨主按钮（间距 8px），主题按钮仍在最右。 -#}
+    <div class="acct">
+      <button type="button" class="acct-btn" id="account-menu-btn"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu"
+              aria-label="账户菜单" title="账户菜单（账户 / 设置 / 退出登录）">
+        <img class="acct-avatar" src="/static/hub-avatar-256.png" width="24" height="24" alt="" decoding="async">
+        <span class="acct-name" id="account-menu-name">账户</span>
+        <svg class="acct-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="acct-menu" id="account-menu" role="menu" aria-labelledby="account-menu-btn" hidden>
+        <div class="acct-menu-head" id="account-menu-head" hidden>
+          <img src="/static/hub-avatar-256.png" width="26" height="26" alt="" decoding="async">
+          <div class="acct-menu-id">
+            <b id="account-menu-identity"></b>
+            <span id="account-menu-mode"></span>
+          </div>
+        </div>
+        <a class="acct-item" role="menuitem" href="/account"{% if nav == 'account' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>账户</span>
+        </a>
+        <a class="acct-item" role="menuitem" href="/settings"{% if nav == 'settings' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>设置</span>
+        </a>
+        <a class="acct-item" role="menuitem" href="/adjudication"{% if nav == 'adjudication' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>广告裁决</span>
+        </a>
+        <div class="acct-sep" id="account-menu-sep" role="separator" hidden></div>
+        <form class="acct-form" id="account-menu-logout" method="post" action="/logout" role="none" hidden>
+          <button type="submit" role="menuitem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+            <span>退出登录</span>
+          </button>
+        </form>
+      </div>
+    </div>
+    <button class="theme-btn" id="theme-toggle" type="button" aria-label="切换深浅色">
+      <span class="theme-ico" aria-hidden="true"></span>
+    </button>
+  </div>
+</div>
+</div>
+</header>
+{#- 左侧栏：VoiceStudio 版式的 rail。行 167×44 / pitch 48 / radius 8 / padding 0 12（实测值） -#}
+<nav class="tabs snav" aria-label="主导航">
+    <a class="tab{{ ' on' if nav == 'assets' }}" href="/assets/author"{% if nav == 'assets' %} aria-current="page"{% endif %}><svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="2.18" ry="2.18"/><line x1="7" x2="7" y1="2" y2="22"/><line x1="17" x2="17" y1="2" y2="22"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="2" x2="7" y1="7" y2="7"/><line x1="2" x2="7" y1="17" y2="17"/><line x1="17" x2="22" y1="17" y2="17"/><line x1="17" x2="22" y1="7" y2="7"/></svg><span>视频画册</span>{% if stats %}<i>{{ stats.total_assets | num }}</i>{% endif %}</a>
+    <a class="tab{{ ' on' if nav == 'shots' }}" href="/shots/author"{% if nav == 'shots' %} aria-current="page"{% endif %}><svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg><span>分镜镜头</span>{% if stats %}<i>{{ stats.total_shots | num }}</i>{% endif %}</a>
+    <a class="tab{{ ' on' if nav == 'audio' }}" href="/audio"{% if nav == 'audio' %} aria-current="page"{% endif %}><svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>声音与BGM</span></a>
+    <a class="tab{{ ' on' if nav == 'design' }}" href="/design"{% if nav == 'design' %} aria-current="page"{% endif %}><svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg><span>视觉与设计</span></a>
+    {#- 任务②：广告人工裁决队列入口 -#}
+    <a class="tab{{ ' on' if nav == 'adjudication' }}" href="/adjudication"{% if nav == 'adjudication' %} aria-current="page"{% endif %}><svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>广告裁决</span></a>
+  {#- 底部工具区：只放真实存在的两条路由（账户 / 设置），不画假入口（D5）。
+      窄屏（≤1023）这两行收进右上角账户 chip 的菜单，仍是同一批真实路由。 -#}
+  <span class="snav-div" aria-hidden="true"></span>
+  <a class="snav-item" href="/account"{% if nav == 'account' %} aria-current="page"{% endif %}>
+    <svg class="snav-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+    <span>账户</span>
+  </a>
+  <a class="snav-item" href="/settings"{% if nav == 'settings' %} aria-current="page"{% endif %}>
+    <svg class="snav-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    <span>设置</span>
+  </a>
+</nav>
+<main>
+{#- 第二行筛选 chips：移进内容区顶部做 sticky toolbar（D6），DOM id/class 原样保留 -#}
+<div class="content-toolbar">{% block header_sub %}{% endblock %}</div>
+{% block content %}{% endblock %}
+</main>
+
+<!-- 1. 导入素材 Modal -->
+<div class="modal-backdrop" id="import-modal" hidden role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+  <div class="modal-dialog modal-dialog-wide">
+    <div class="modal-header">
+      <div class="modal-title-wrap">
+        <svg class="modal-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <h2 class="modal-title" id="import-modal-title">导入素材</h2>
+      </div>
+      <button type="button" class="modal-close-btn" id="import-modal-close" aria-label="关闭">&times;</button>
+    </div>
+    
+    <div class="modal-body">
+      <div class="modal-tabs" role="tablist">
+        <button type="button" class="modal-tab on" id="tab-single-btn" role="tab" aria-selected="true" data-tab="single">单个视频</button>
+        <button type="button" class="modal-tab" id="tab-local-btn" role="tab" aria-selected="false" data-tab="local">本地文件</button>
+        <button type="button" class="modal-tab" id="tab-space-btn" role="tab" aria-selected="false" data-tab="space">博主空间</button>
+      </div>
+
+      <form id="import-form" class="modal-form">
+        <div class="modal-tab-panel" id="panel-single">
+          <label class="modal-label" for="import-single-input">视频链接或 BV 号</label>
+          <div class="modal-input-wrap">
+            <input type="text" id="import-single-input" class="modal-input" placeholder="输入视频链接或 BV 号（例如 BV1xx...）" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="modal-tab-panel" id="panel-space" hidden>
+          <label class="modal-label" for="import-space-input">博主空间链接或 UID（B站 / YouTube）</label>
+          <div class="modal-input-wrap">
+            <input type="text" id="import-space-input" class="modal-input" placeholder="B站空间主页链接或数字 UID；YouTube 频道链接（@handle 或 /channel/UC…）" autocomplete="off">
+          </div>
+          <label class="modal-label" for="import-since-select">收录范围</label>
+          {#- 首屏可见的预览入口：与收录范围同一行右侧的实心次级按钮。
+              旧版把入口做成 34px 浅底折叠条，读起来像说明文字 —— 用户在生产上找不到。
+              加载态「获取中…」+ 旋转指示 + 禁用；拿到列表后变「刷新列表」，右侧跟结果徽章。 -#}
+          <div class="import-scope-row">
+            <div class="modal-select-wrap">
+              <select id="import-since-select" class="modal-input modal-select">
+                <option value="" selected>默认（B站近一年 / YouTube 全量）</option>
+                <option value="30">近 30 天</option>
+                <option value="90">近 3 个月</option>
+                <option value="183">近半年</option>
+                <option value="365">近一年</option>
+                <option value="all">全量（不限日期）</option>
+              </select>
+            </div>
+            <button type="button" class="import-cta" id="import-preview-cta" aria-controls="import-preview-wrap">
+              <svg class="import-cta-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="6" x2="20" y2="6"></line><line x1="9" y1="12" x2="20" y2="12"></line><line x1="9" y1="18" x2="20" y2="18"></line><line x1="4" y1="6" x2="4.01" y2="6"></line><line x1="4" y1="12" x2="4.01" y2="12"></line><line x1="4" y1="18" x2="4.01" y2="18"></line></svg>
+              <span class="import-cta-text" id="import-preview-cta-text">预览视频列表</span>
+              <span class="import-cta-spin" aria-hidden="true"></span>
+            </button>
+            <span class="import-cta-badge" id="import-preview-cta-badge" hidden></span>
+          </div>
+
+          {#- 视频预览与勾选（先建骨架，后升级为结果卡头）。
+              默认折叠，展开才打 /api/import/preview；输入停顿 500ms / 失焦会自动预览一次。
+              列表渲染、勾选态、提交时附加 selected_bvids 全在 static/app.js。
+              模板只给骨架 —— CSP script-src 'self' 不许内联脚本，也不许内联事件属性。 -#}
+          <details class="import-preview" id="import-preview-wrap">
+            <summary class="import-preview-sum" id="import-preview-sum">
+              <svg class="import-preview-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              <span class="import-preview-sum-text">视频列表</span>
+              <span class="import-preview-sum-state" id="import-preview-sum-state">· 未加载</span>
+              <span class="import-preview-head-badge" id="import-preview-sum-badge" hidden></span>
+              <span class="import-preview-sum-hint" id="import-preview-sum-hint">点此预览</span>
+            </summary>
+            <div class="import-preview-body">
+              <div class="import-preview-bar">
+                <span class="import-preview-count" id="import-preview-count">尚未获取视频列表</span>
+                <div class="import-preview-tools">
+                  <button type="button" class="import-preview-tool" id="import-preview-refresh">获取视频列表</button>
+                  <button type="button" class="import-preview-tool" id="import-preview-all" disabled>全选</button>
+                  <button type="button" class="import-preview-tool" id="import-preview-none" disabled>全不选</button>
+                  <button type="button" class="import-preview-tool" id="import-preview-skip" disabled>排除已入库</button>
+                </div>
+              </div>
+              <p class="import-preview-status" id="import-preview-status" data-kind="info" role="status" aria-live="polite" hidden></p>
+              {#- 范围放宽引导：未入库=0 或 0 条时给一键切「全量」并自动重取。
+                  M（全量还有多少未入库）来自一次 since=null 的真实探测；探测失败就不写数字。 -#}
+              <div class="import-preview-guide" id="import-preview-guide" hidden>
+                <span class="import-preview-guide-text" id="import-preview-guide-text"></span>
+                <button type="button" class="import-preview-guide-btn" id="import-preview-guide-btn">放宽到「全量」并重取</button>
+              </div>
+              <ul class="import-preview-list" id="import-preview-list" hidden></ul>
+            </div>
+          </details>
+        </div>
+
+        <div class="modal-tab-panel imp-panel" id="panel-local" hidden>
+          <!-- 能力提示条：接口未上线 / Lite 降级 / 操作结果都走这一条，绝不画假进度 -->
+          <div class="imp-notice" id="imp-notice" data-kind="warn" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            <div class="imp-notice-body">
+              <div class="imp-notice-title" id="imp-notice-title"></div>
+              <div class="imp-notice-sub" id="imp-notice-sub"></div>
+            </div>
+          </div>
+
+          <div class="imp-drop" id="imp-drop" role="button" tabindex="0" aria-label="拖拽视频文件到这里，或点击选择文件">
+            <svg class="imp-drop-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <div class="imp-drop-main" id="imp-drop-main">把视频拖到这里</div>
+            <div class="imp-drop-sub" id="imp-drop-sub">或 <span class="imp-drop-link">点选文件</span> · 支持多选（mp4 / mov / mkv …）</div>
+            <input type="file" id="imp-file-input" class="imp-file-input" multiple tabindex="-1" aria-hidden="true" accept="video/*,.mp4,.mov,.mkv,.avi,.webm,.flv,.m4v,.ts,.mts">
+          </div>
+
+          <div class="imp-selected" id="imp-selected" hidden>
+            <div class="imp-selected-head">
+              <span class="imp-selected-count" id="imp-selected-count"></span>
+              <button type="button" class="imp-clear-btn" id="imp-clear-btn">清空</button>
+            </div>
+            <ul class="imp-file-list" id="imp-file-list"></ul>
+          </div>
+
+          <div class="imp-progress" id="imp-progress" aria-live="polite" hidden>
+            <div class="imp-progress-head">
+              <span class="imp-progress-title" id="imp-progress-title"></span>
+              <span class="imp-progress-pct" id="imp-progress-pct"></span>
+            </div>
+            <div class="imp-bar"><i id="imp-bar-fill"></i></div>
+            <div class="imp-progress-meta" id="imp-progress-meta"></div>
+            <details class="imp-fail" id="imp-fail" hidden>
+              <summary id="imp-fail-summary">失败明细</summary>
+              <ul class="imp-fail-list" id="imp-fail-list"></ul>
+            </details>
+          </div>
+
+          <div class="imp-actions">
+            <button type="button" class="modal-btn modal-btn-ghost" id="imp-cancel-btn" hidden>取消导入</button>
+            <button type="button" class="modal-btn modal-btn-primary" id="imp-start-btn" disabled>开始导入</button>
+          </div>
+
+          <div class="imp-scan" id="imp-scan">
+            <div class="imp-scan-head">
+              <span>服务端目录扫描</span>
+              <span class="imp-scan-tag" id="imp-scan-tag">Full</span>
+            </div>
+            <div class="imp-scan-row">
+              <input type="text" class="modal-input" id="imp-scan-input" placeholder="/mnt/data/incoming" autocomplete="off" spellcheck="false">
+              <label class="imp-scan-rec"><input type="checkbox" id="imp-scan-recursive" checked> 含子目录</label>
+              <button type="button" class="modal-btn modal-btn-ghost imp-scan-btn" id="imp-scan-btn">扫描导入</button>
+            </div>
+            <div class="imp-scan-hint" id="imp-scan-hint">扫描服务端目录里已有的视频，不经过浏览器上传（适合放在 NAS / 挂载盘上的片子）。</div>
+          </div>
+        </div>
+
+        <div class="modal-actions" id="import-form-actions">
+          {#- 主按钮三态：提交前永远知道会下什么。
+              未预览 →「按收录范围直接排队」+ 弱提示；已预览 N>0 →「提交并排队（已选 N 支）」；
+              已预览 N=0 → 禁用 + 「未选任何视频」+ 一键「全选」。 -#}
+          <div class="import-submit-wrap">
+            <p class="import-submit-hint" id="import-submit-hint" hidden></p>
+            <button type="submit" class="modal-btn modal-btn-primary" id="import-submit-btn">
+              <span class="btn-text" id="import-submit-text">提交并开始排队</span>
+            </button>
+            <button type="button" class="modal-btn modal-btn-ghost import-submit-selectall" id="import-submit-selectall" hidden>全选</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="import-queue-section">
+        <div class="queue-section-header">
+          <h3 class="queue-title">后台下载与拆镜队列</h3>
+          <span class="queue-live-pill" aria-hidden="true"><span class="queue-dot"></span></span>
+        </div>
+        <div class="queue-list" id="import-queue-list">
+          <div class="queue-empty">暂无进行中的排队任务</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. 资产/镜头删除确认 Modal -->
+<div class="modal-backdrop" id="delete-modal" hidden role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+  <div class="modal-dialog modal-dialog-sm">
+    <div class="modal-header">
+      <div class="modal-title-wrap danger-title">
+        <svg class="modal-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+        <h2 class="modal-title" id="delete-modal-title">确认安全删除</h2>
+      </div>
+      <button type="button" class="modal-close-btn" id="delete-modal-close" aria-label="关闭">&times;</button>
+    </div>
+    
+    <div class="modal-body">
+      <p class="delete-warning-text" id="delete-modal-desc">
+        您确定要从灵感收录台中彻底移除此项吗？
+      </p>
+      <div class="delete-target-card" id="delete-target-info"></div>
+      
+      <div class="modal-checkbox-wrap" id="delete-source-wrap" hidden>
+        <label class="modal-checkbox-label">
+          <input type="checkbox" id="delete-source-checkbox">
+          <span>同时物理删除磁盘上的本地源视频文件（高危）</span>
+        </label>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-ghost" id="delete-cancel-btn">取消</button>
+        <button type="button" class="modal-btn modal-btn-danger" id="delete-confirm-btn">确认删除</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 3. 达芬奇专业光箱 (DaVinci Resolve Lightbox) · 极深纯黑沉浸拉片 -->
+<div class="davinci-lightbox" id="davinci-lightbox" hidden role="dialog" aria-modal="true" aria-label="达芬奇专业光箱阅片">
+  <div class="dv-scrim" id="dv-scrim"></div>
+  
+  <header class="dv-hud-top">
+    <div class="dv-tc-badge">
+      <span class="dv-tc-label">TC</span>
+      <button type="button" class="tc lb-tc dv-tc-val" id="dv-tc" data-copy="" title="点击复制完整时间码 (按 I 复制入点 / O 复制出点)">00:00.000 – 00:00.000</button>
+      <div class="dv-tc-split-btns" aria-label="入出点快捷复制">
+        <button type="button" class="dv-tc-btn" id="dv-copy-in-btn" title="复制入点时间码 (快捷键 I)">IN</button>
+        <button type="button" class="dv-tc-btn" id="dv-copy-out-btn" title="复制出点时间码 (快捷键 O)">OUT</button>
+      </div>
+    </div>
+    <div class="dv-meta-pills">
+      <span class="dv-pill dv-pill-playback" id="dv-playback-state" title="模拟拉片播放状态 (快捷键 Space 或 K 切换)">⏸ PAUSE</span>
+      <span class="dv-pill dv-pill-fps" id="dv-fps">24.00 FPS</span>
+      <span class="dv-pill dv-pill-dur" id="dv-asl">ASL: 3.5s</span>
+      <span class="dv-pill dv-pill-res lb-file" id="dv-res">关键帧 320×180</span>
+      <span class="dv-pill dv-pill-motion" id="dv-motion-band">强运镜</span>
+      <span class="dv-pill dv-pill-tone" id="dv-tone-pill">色调: 5600K</span>
+    </div>
+    <div class="dv-top-controls">
+      <button type="button" class="dv-action-btn dv-fav-btn" id="dv-fav-btn" title="快捷收藏 (快捷键 S)" aria-label="收藏当前镜头">
+        <svg class="star-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+        <span class="dv-fav-text">收藏</span>
+      </button>
+      <a class="dv-action-btn dv-raw-btn" id="dv-raw-btn" href="#" target="_blank" rel="noopener" title="在新标签打开原始像素关键帧（不缩放，可直接 1:1 裁切）" aria-label="打开原始像素关键帧">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg>
+        <span class="dv-raw-text">原图 1:1</span>
+      </a>
+      <button type="button" class="dv-action-btn" id="dv-fullscreen-btn" title="全屏阅片 (快捷键 F)" aria-label="全屏阅片">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+      </button>
+      <button type="button" class="dv-action-btn dv-close-btn" id="dv-close-btn" title="退出光箱 (Esc)" aria-label="退出光箱">&times;</button>
+    </div>
+  </header>
+
+  <div class="dv-stage">
+    <button type="button" class="dv-nav-arrow dv-nav-prev" id="dv-prev-btn" data-lb-prev="" title="上一镜 (← / J)" aria-label="上一镜">&lsaquo;</button>
+    
+    <figure class="dv-canvas-wrap lb-fig" id="dv-fig">
+      <img class="dv-keyframe-img lb-img" id="dv-img" src="" alt="达芬奇原始高画质大图" decoding="async">
+    </figure>
+
+    <button type="button" class="dv-nav-arrow dv-nav-next" id="dv-next-btn" data-lb-next="" title="下一镜 (→ / L)" aria-label="下一镜">&rsaquo;</button>
+  </div>
+
+  <aside class="dv-sem-panel" id="dv-sem-panel">
+    <details class="dv-sem-collapse" id="dv-sem-details" open>
+      <summary class="dv-sem-summary">
+        <div class="dv-tags-summary lb-tags" id="dv-tags-summary"></div>
+        <span class="dv-sem-toggle-btn">详细语义属性 ▾</span>
+      </summary>
+      <div class="dv-sem-body">
+        <dl class="lb-sem" id="dv-sem-dl" aria-label="语义标注"></dl>
+        <div class="dv-paths-row lb-tags lb-paths" id="dv-paths"></div>
+      </div>
+    </details>
+  </aside>
+
+  <footer class="dv-hud-bottom">
+    <div class="dv-file-badge">
+      <a class="dv-file-name lb-file" id="dv-filename" href="#" title="跳转到视频工作台">—</a>
+    </div>
+    <div class="dv-shortcuts-hud" aria-label="键盘流快捷键提示">
+      <kbd>[Space/K]</kbd> <span>播放</span>
+      <kbd>[J/L]</kbd> <span>步进</span>
+      <kbd>[←/→]</kbd> <span>切镜</span>
+      <kbd>[I/O]</kbd> <span>入出点</span>
+      <kbd>[F]</kbd> <span>全屏</span>
+      <kbd>[S]</kbd> <span>收藏</span>
+      <kbd>[C]</kbd> <span>加入对比</span>
+      <kbd>[&crarr;]</kbd> <span>并排对比</span>
+      <kbd>[Esc]</kbd> <span>退出</span>
+    </div>
+  </footer>
+</div>
+
+<!-- 微 Toast 通知组件 -->
+<div class="dv-toast" id="dv-toast" hidden role="status" aria-live="polite"></div>
+
+<script src="/static/app.js?v={{ asset_v.app_js }}" defer></script>
+<!-- compare.js / hue-filter.js 是本卡新增文件，不在 app.py 的 asset_v 白名单里，
+     改了它们必须手动 bump ?v=，否则浏览器会拿缓存里的旧版本 -->
+<script src="/static/compare.js?v=3" defer></script>
+<script src="/static/hue-filter.js?v=2" defer></script>
+<!-- import-local.js：本地素材导入（拖拽上传 / 目录扫描 / 进度取消 / Lite 降级）。
+     同属「不在 asset_v 白名单」的新文件，改动必须手动 bump ?v=。 -->
+<script src="/static/import-local.js?v=1" defer></script>
+<!-- account-menu.js：头像账户菜单（键盘可达 / 点外关闭 / Esc 关闭 / 鉴权态决定是否出现退出登录）。
+     同上：不在 asset_v 白名单，改动必须手动 bump ?v=。 -->
+<script src="/static/account-menu.js?v=2" defer></script>
+{% block page_scripts %}{% endblock %}
+</body>
+</html>

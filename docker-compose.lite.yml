@@ -1,0 +1,188 @@
+# ==============================================================================
+# UpinStudio · CPU 版（浏览 + 导入 + CPU-only 处理腿；不做 AI）
+#
+#   cp docker/selfhost.env.example .env.selfhost   # 改 INSP_PG_PASSWORD
+#   docker compose --env-file .env.selfhost -f docker-compose.lite.yml up -d
+#
+# 三个服务：
+#   db             —— 唯一数据面
+#   panel          —— Web 面板（浏览 / 导入 / 缩略图）
+#   worker-preview —— CPU 处理腿：切镜 / 关键帧 / 缩略图 / 运动量实测（零模型）
+#
+# **worker 默认起，不用 profiles 门控**（理由）：
+#   Lite 的立身之本是「上传完能看到画面」。用 profiles 把 worker 做成「默认不起」，
+#   等于让 `docker compose up -d` 这条最主流的默认路径复现「job 永远 pending」——
+#   那正是早先修掉的那个谎言（能力位报 local_upload=true 却无人消费）。
+#   代价只是一个空转轮询的进程（空闲 CPU≈0、内存约 40MB），换来开箱即用。
+#   只想要纯浏览的逃生口见文件末尾「worker 与 supervisor 必须成对改」。
+#
+# 刻意不用仓库根的 .env：那份是生产凭据（PGHOST/PGPASSWORD/DATABASE_URL），
+# 这里所有变量都带 INSP_ 前缀，从根上避免「自托管部署误连生产库」。
+# ==============================================================================
+name: ${INSP_STACK_NAME:-upinstudio-lite}
+
+# 面板与 worker 共用的库连接与路径口径，**必须是一份**：两处各写一遍就会漂移
+# （早先「密码没进 compose」的缺陷就是这种漂移的产物）。
+x-db-env: &db-env
+  PGHOST: db
+  PGPORT: "5432"
+  PGUSER: ${INSP_PG_USER:-upin}
+  PGPASSWORD: ${INSP_PG_PASSWORD:?必填：INSP_PG_PASSWORD}
+  PGDATABASE: ${INSP_PG_DB:-upin}
+  # 密码请用纯字母数字：这个 URL 不做百分号编码
+  DATABASE_URL: postgresql://${INSP_PG_USER:-upin}:${INSP_PG_PASSWORD:?必填：INSP_PG_PASSWORD}@db:5432/${INSP_PG_DB:-upin}
+  INSP_DATA_ROOT: /mnt/data/upinstudio
+  TZ: ${INSP_TZ:-Asia/Shanghai}
+  # 出网代理（可选）：容器看不到宿主的 127.0.0.1:7897 这类本地代理，需要显式给。
+  HTTP_PROXY: ${INSP_HTTP_PROXY:-}
+  HTTPS_PROXY: ${INSP_HTTP_PROXY:-}
+  NO_PROXY: ${INSP_NO_PROXY:-localhost,127.0.0.1,db,panel}
+  # 处理腿相关的能力位（panel/local_import.py 的探针口径：留空 = 用代码默认「开」，
+  # 缺件时能力位自己会如实变 false；要强制关掉某条腿就写 0）。
+  INSP_ENABLE_PREVIEW: ${INSP_ENABLE_PREVIEW:-}
+  INSP_ENABLE_UPLOAD: ${INSP_ENABLE_UPLOAD:-}
+  INSP_ENABLE_SCAN: ${INSP_ENABLE_SCAN:-}
+
+services:
+  db:
+    # 必须带 pgvector：schema/033_shot_embeddings.sql 建 shot_embeddings 的
+    # vector(768) 列与两张 HNSW 索引都依赖 vector 扩展；换成不带扩展的裸 PG 镜像
+    # 会在 CREATE EXTENSION vector 处 FATAL（docker/init_schema.py 直接拒绝起服务）。
+    # -trixie 不是可选项：bookworm 版会触发 collation 2.41 vs 2.36 全库警告。
+    # 同 major（16）→ 既有 pgdata 卷可直接复用，无需迁移数据。
+    image: pgvector/pgvector:pg16-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${INSP_PG_DB:-upin}
+      POSTGRES_USER: ${INSP_PG_USER:-upin}
+      POSTGRES_PASSWORD: ${INSP_PG_PASSWORD:?必填：在 .env.selfhost 里设置 INSP_PG_PASSWORD（建议纯字母数字）}
+    volumes:
+      - ${INSP_PGDATA:-./pgdata}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${INSP_PG_USER:-upin} -d ${INSP_PG_DB:-upin}"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 10s
+    networks:
+      - hub
+
+  panel:
+    build:
+      context: .
+      dockerfile: Dockerfile.lite
+    image: ${INSP_IMAGE:-upinstudio:lite}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # 以宿主机 uid 跑：./data 与 ./var 是 bind mount，不用 chown 就能写
+    # （panel/design_service.py 在 import 阶段就会 mkdir /mnt/data/upinstudio/...，
+    #  所以这两个卷必须是可写的，不能 :ro）
+    user: "${INSP_UID:-1000}:${INSP_GID:-1000}"
+    environment:
+      <<: *db-env
+      INSP_TAG_HEARTBEAT: /app/var/tag_heartbeat.json
+      INSP_IMAGE_FLAVOR: lite
+      INSP_HOST: 0.0.0.0
+      INSP_PORT: "3920"
+      # 单密码鉴权（未设 = 不启用；设了 = 全站需登录）。详见 panel/auth.py。
+      INSP_LOGIN_PASSWORD: ${INSP_LOGIN_PASSWORD:-}
+      # 迁移账本的人工签字开关（默认全空 = 「有表但账本不齐」直接拒绝启动并打印缺哪些
+      # 迁移，见 docker/init_schema.py 模块头）。只有两种情况需要动它们：
+      #   INSP_SCHEMA_RESUME=1 → 批准在本容器没建过的库上按序重放幂等迁移
+      #   INSP_SCHEMA_ADOPT=0  → 连「指纹证明齐套的既有库」也不再自动记账，一律停下来问人
+      INSP_SCHEMA_RESUME: ${INSP_SCHEMA_RESUME:-}
+      INSP_SCHEMA_ADOPT: ${INSP_SCHEMA_ADOPT:-}
+      # queue = 有外部 worker 在消费队列（就是下面的 worker-preview）。
+      # 默认值从 none 改成 queue：none 时面板只把作业写进队列、
+      # 没人认领 → 上传后永远 pending。改回 none 的唯一理由是你要停掉处理腿，
+      # 那时必须**同时**不启 worker（见文末）。
+      INSP_SUPERVISOR: ${INSP_SUPERVISOR:-queue}
+    volumes:
+      - ${INSP_DATA_DIR:-./data}:/mnt/data/upinstudio
+      - ${INSP_VAR_DIR:-./var}:/app/var
+      # 上传投递落点（issue #3 修复）：与素材树分开，NAS 习惯让用户指到「下载/待整理」
+      - ${INSP_INCOMING_DIR:-./incoming}:/mnt/data/incoming
+    ports:
+      # 默认只绑本机回环；要对外就把 INSP_BIND_IP 改成 0.0.0.0（或前置反代）
+      - "${INSP_BIND_IP:-127.0.0.1}:${INSP_PANEL_PORT:-3920}:3920"
+    healthcheck:
+      test: ["CMD", "python", "/app/docker/healthcheck_panel.py"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks:
+      - hub
+
+  # ---------------------------------------------------------------------------
+  # CPU 处理腿：上传 / 扫描进来的片子在这里变成镜头 + 关键帧 + 缩略图
+  #
+  # 只消费 `batch_jobs` 队列（scripts/batch_worker.py --watch，认领走 SKIP LOCKED +
+  # 令牌，所以多开一个副本也安全）。零模型：镜像里只要有 ffmpeg/ffprobe +
+  # scripts/vendor（Dockerfile.lite 已内置，并在构建期真跑一次切镜+出图自证）。
+  # AI 打标 / whisper / bgm 属于 Full，不在这里。
+  #
+  # 三个卷一个都不能少：
+  #   data     → 写 keyframes/thumbs/fingerprints（面板读的就是这棵树）
+  #   var      → 写心跳 preview_heartbeat.json + 作业日志 var/logs/import_job_<id>.log
+  #              （面板「任务日志」读同一处），以及 scripts 侧要的 /app/.env 软链落点
+  #   incoming → 读原片：「扫描 incoming」通路的文件就在这里；网页上传落的
+  #              incoming/.uploads/ 也在这里（扫描不会自我循环）
+  # ---------------------------------------------------------------------------
+  worker-preview:
+    image: ${INSP_IMAGE:-upinstudio:lite}
+    restart: unless-stopped
+    # 等面板 healthy 才开跑：schema 由面板首启初始化（docker/init_schema.py），
+    # worker 抢在前面起来只会对着不存在的表报错刷重启。
+    depends_on:
+      panel:
+        condition: service_healthy
+    user: "${INSP_UID:-1000}:${INSP_GID:-1000}"
+    entrypoint: ["/app/docker/worker-entrypoint.sh"]
+    command: ["preview"]
+    environment:
+      <<: *db-env
+      INSP_IMAGE_FLAVOR: lite
+      INSP_SUPERVISOR: ${INSP_SUPERVISOR:-queue}
+      # 轮询与心跳节奏：--watch 每 5s 扫一次队列；健康判据 = 心跳 180s 内更新过
+      INSP_PREVIEW_POLL_INTERVAL: ${INSP_PREVIEW_POLL_INTERVAL:-5}
+      INSP_PREVIEW_HEARTBEAT_INTERVAL: ${INSP_PREVIEW_HEARTBEAT_INTERVAL:-10}
+      # 单步超时（原片很大时给足；默认值见 scripts/batch_worker.py）
+      INSP_WORKER_INGEST_TIMEOUT: ${INSP_WORKER_INGEST_TIMEOUT:-1800}
+      INSP_WORKER_SCENE_TIMEOUT: ${INSP_WORKER_SCENE_TIMEOUT:-3600}
+    volumes:
+      - ${INSP_DATA_DIR:-./data}:/mnt/data/upinstudio
+      - ${INSP_VAR_DIR:-./var}:/app/var
+      - ${INSP_INCOMING_DIR:-./incoming}:/mnt/data/incoming
+    healthcheck:
+      test: ["CMD", "python", "/app/docker/worker_healthcheck.py", "--path", "/app/var/preview_heartbeat.json", "--max-age", "180"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - hub
+
+networks:
+  hub:
+    name: ${INSP_NET_NAME:-upinstudio-lite}
+    ipam:
+      config:
+        # ⚠️ docker 默认地址池耗尽是 NAS 上的高频坑（本机实踩：37 个 bridge 把
+        # 172.17–172.28 占满，只能用 10.193.77.0/24 才起得来）。这里写死一段并允许
+        # 覆盖；怎么在自家机器上挑一段空闲的，见 docker/selfhost.env.example 的
+        # INSP_SUBNET 一节与 docs/SELF-HOST.md 的故障排查。
+        - subnet: ${INSP_SUBNET:-10.89.183.0/24}
+
+# ==============================================================================
+# worker 与 supervisor 必须成对改（诚实性约束，别只改一边）
+#
+#   想要「纯浏览、不处理」的极简体：
+#       .env.selfhost 里写 INSP_SUPERVISOR=none
+#       docker compose --env-file .env.selfhost -f docker-compose.lite.yml up -d --no-start worker-preview
+#   反过来只 `docker compose stop worker-preview` 而不改 INSP_SUPERVISOR：面板仍认为
+#   「队列有人消费」（preview_worker / local_upload / server_scan 依旧 true），上传的
+#   作业会安静地永远 pending —— 那正是这套打包件刚修掉的缺陷，别手工把它造回来。
+# ==============================================================================

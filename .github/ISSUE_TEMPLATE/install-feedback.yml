@@ -1,0 +1,96 @@
+name: 安装反馈 / Install feedback
+description: quickstart.sh 跑不起来、面板打不开、导入没反应、处理一直排队 —— 装的时候撞上的问题。
+title: "[安装] "
+labels: ["install-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **提之前先做两件事**
+
+        1. 过一遍 `docs/FIRST-RUN.zh-CN.md` 第 9 节排障。端口被占、docker 网段耗尽、postgres 密码对不上、incoming 没写权限、任务一直排队，这几条占了绝大多数报告。
+        2. **脱敏**：把日志和截图里的数据库密码、家目录路径、主机名、内网/tailnet 地址、真实片名和文件名删掉或换成 `<redacted>`。
+
+        English readers: `docs/FIRST-RUN.md` section 9 has the same troubleshooting list; short English answers are fine.
+
+  - type: input
+    id: os
+    attributes:
+      label: 系统与架构 / OS and architecture
+      placeholder: e.g. Ubuntu 24.04 x86_64, macOS 15 arm64
+    validations:
+      required: true
+
+  - type: input
+    id: docker
+    attributes:
+      label: Docker 与 Compose 版本 / Docker and Compose version
+      description: 贴 `docker version --format '{{.Server.Version}}'` 和 `docker compose version` 的输出
+      placeholder: e.g. Docker 27.3.1 / Docker Compose version v2.29.7
+    validations:
+      required: true
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 卡在哪一步 / Where it broke
+      options:
+        - 下载 ZIP、解压
+        - 跑 bash scripts/quickstart.sh（构建/起容器）
+        - 面板打不开或一直重启
+        - 面板能开，但上传报错
+        - 上传成功，但一直没有镜头 / 任务一直排队
+        - 切镜或关键帧结果不对
+        - 导出 EDL / CSV 有问题
+        - 停止后再起出问题
+        - 其它（在下面写清楚）
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么 / What happened
+      description: 你敲的命令、看到的报错原文、以及你原本预期什么。报错原文比转述有用得多。
+      placeholder: |
+        我跑了：
+        $ bash scripts/quickstart.sh
+        然后看到：
+        <粘贴报错原文>
+        我原本以为：…
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（已脱敏） / Logs, scrubbed
+      description: "`docker compose --env-file .env.selfhost -f docker-compose.lite.yml logs --tail 80 panel` 或 `./var/logs/import_job_<id>.log` 的最后几十行"
+      render: shell
+    validations:
+      required: false
+
+  - type: input
+    id: material
+    attributes:
+      label: 出问题的那支片 / The clip involved
+      description: 只要时长、分辨率、容器格式、有没有音轨。**不要写片名或文件名**。
+      placeholder: e.g. 约 40 秒，1920x1080，mp4 (h264)，有音轨
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已经试过什么 / What you already tried
+      description: 比如改过哪个环境变量、重跑过几次、是否删过 pgdata
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认 / Privacy confirmation
+      options:
+        - label: 我确认上面贴的内容里没有口令、密钥、个人路径、真实片名/文件名、内网地址或我没有权利发布的画面。
+          required: true
+        - label: 我确认这是 UpinStudio 首版（不含 AI 打标、语音转写、BGM 识曲、语义检索），上面说的不是这些能力缺失。
+          required: false

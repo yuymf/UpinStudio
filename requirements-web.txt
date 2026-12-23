@@ -1,0 +1,11 @@
+# Web panel runtime deps (卡 t_a43f2349)
+# 安装：uv pip install --python .venv/bin/python -r requirements-web.txt
+fastapi>=0.115,<1.0
+uvicorn>=0.30,<1.0
+jinja2>=3.1,<4.0
+# multipart 解析（t_51818b68 本地导入：POST /api/import/upload 的 files[] 分部）。
+# **不是可选项**：缺了它 FastAPI 在定义 File/Form 端点时就抛 AssertionError，
+# 面板整个起不来（不是「上传功能不可用」，是「服务不可用」）。
+python-multipart>=0.0.9,<1.0
+# 仅测试用（starlette TestClient 依赖）
+httpx>=0.27,<1.0

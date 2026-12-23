@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{#- 账户页（卡 t_3336ea07）
+    只放后端真的有的东西：单密码模式没有多用户，所以没有注册 / 邀请 / 多账号 /
+    头像上传 / 改密码 —— 这些后端没有接口，画出来就是假功能。
+    数据全部由 /api/session · /api/capabilities · /api/system/info 实时取；
+    接口没有的字段整行不渲染，返回 null 的字段显示「未提供」灰字。 -#}
+{% block title %}UpinStudio · 账户{% endblock %}
+{% block page_id %}account{% endblock %}
+{% block page_scripts %}<script src="/static/system-pages.js?v={{ page_v }}" defer></script>{% endblock %}
+
+{% block content %}
+<div class="sys" data-sys-page="account">
+  <div class="sys-head">
+    <div class="sys-eyebrow">Account · 身份与会话</div>
+    <h1 class="sys-title">账户</h1>
+    <p class="sys-lede">当前登录身份、安全会话状态与可用权限概览。</p>
+  </div>
+
+  <div class="sys-notices" id="sys-notices" aria-live="polite"></div>
+
+  <div class="sys-grid">
+    <section class="sys-card" data-card="identity" aria-labelledby="acc-identity-title">
+      <header class="sys-card-head">
+        <h2 class="sys-card-title" id="acc-identity-title">身份</h2>
+        <span class="sys-card-hint">/api/session</span>
+      </header>
+      <div class="sys-card-body" data-slot="identity">
+        <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+        <span class="sr-only">正在读取身份…</span>
+      </div>
+    </section>
+
+    <section class="sys-card" data-card="session" aria-labelledby="acc-session-title">
+      <header class="sys-card-head">
+        <h2 class="sys-card-title" id="acc-session-title">会话</h2>
+        <span class="sys-card-hint">/api/session</span>
+      </header>
+      <div class="sys-card-body" data-slot="session">
+        <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+        <span class="sr-only">正在读取会话…</span>
+      </div>
+    </section>
+
+    <section class="sys-card sys-card--wide" data-card="perm" aria-labelledby="acc-perm-title">
+      <header class="sys-card-head">
+        <h2 class="sys-card-title" id="acc-perm-title">权限</h2>
+        <span class="sys-card-hint">/api/capabilities</span>
+      </header>
+      <div class="sys-card-body" data-slot="perm">
+        <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+        <span class="sr-only">正在读取能力…</span>
+      </div>
+    </section>
+
+    <section class="sys-card" data-card="version" aria-labelledby="acc-version-title">
+      <header class="sys-card-head">
+        <h2 class="sys-card-title" id="acc-version-title">版本</h2>
+        <span class="sys-card-hint">/api/system/info</span>
+      </header>
+      <div class="sys-card-body" data-slot="version">
+        <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+        <span class="sr-only">正在读取版本…</span>
+      </div>
+    </section>
+
+    <section class="sys-card" data-card="actions" aria-labelledby="acc-actions-title">
+      <header class="sys-card-head">
+        <h2 class="sys-card-title" id="acc-actions-title">操作</h2>
+        <span class="sys-card-hint">本页动作</span>
+      </header>
+      <div class="sys-card-body">
+        <div class="sys-actions">
+          <a class="sys-btn sys-btn--primary" href="/settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>前往设置</span>
+          </a>
+          <a class="sys-btn" href="/assets/author">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="2.18" ry="2.18"/><line x1="7" x2="7" y1="2" y2="22"/><line x1="17" x2="17" y1="2" y2="22"/><line x1="2" x2="22" y1="12" y2="12"/></svg>
+            <span>返回视频画册</span>
+          </a>
+          {#- 退出登录：只在服务端启用单密码鉴权时由 JS 放出来（未启用时 POST /logout 是 404） -#}
+          <form id="account-logout" method="post" action="/logout" hidden style="margin:0">
+            <button type="submit" class="sys-btn sys-btn--danger">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+              <span>退出登录</span>
+            </button>
+          </form>
+        </div>
+        <p class="sys-hint">当前系统为单密码自托管模式，无需多账号管理；机器版本、能力矩阵与硬件存储状态请前往「设置」页。</p>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{#- 页头第二行左侧：视图筛选 chips（从 _filters.html 抽出，改由页头承载）。
+    「全部镜头」不再显示总数——该数字已由顶栏「分镜镜头」Tab 徽标承载，避免同一数字在页头出现两次。 -#}
+{%- set fl = filters or {} -%}
+<div class="view-tabs" role="tablist" aria-label="灵感检索总控台视图">
+  <a class="view-tab{{ ' active' if (fl.view == 'author' or not fl.view) }}" href="/shots/author{% if fl.q %}?q={{ fl.q | urlencode }}{% endif %}" data-title="UpinStudio · 分镜镜头 · 按博主" data-view="author" role="tab" aria-selected="{{ 'true' if (fl.view == 'author' or not fl.view) else 'false' }}">
+    <span class="view-tab-icon" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+    </span>
+    <span class="view-tab-label">按博主</span>
+  </a>
+  <a class="view-tab{{ ' active' if fl.view == 'all' }}" href="/shots/all{% if fl.q %}?q={{ fl.q | urlencode }}{% endif %}" data-title="UpinStudio · 分镜镜头 · 全部镜头" data-view="all" role="tab" aria-selected="{{ 'true' if fl.view == 'all' else 'false' }}">
+    <span class="view-tab-icon" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+    </span>
+    <span class="view-tab-label">全部镜头</span>
+  </a>
+  <a class="view-tab{{ ' active' if fl.view == 'category' }}" href="/shots/category{% if fl.q %}?q={{ fl.q | urlencode }}{% endif %}" data-title="UpinStudio · 分镜镜头 · 按种类" data-view="category" role="tab" aria-selected="{{ 'true' if fl.view == 'category' else 'false' }}">
+    <span class="view-tab-icon" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+    </span>
+    <span class="view-tab-label">按种类</span>
+  </a>
+  <a class="view-tab{{ ' active' if fl.view == 'platform' }}" href="/shots/platform{% if fl.q %}?q={{ fl.q | urlencode }}{% endif %}" data-title="UpinStudio · 分镜镜头 · 按平台" data-view="platform" role="tab" aria-selected="{{ 'true' if fl.view == 'platform' else 'false' }}">
+    <span class="view-tab-icon" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
+    </span>
+    <span class="view-tab-label">按平台</span>
+  </a>
+  <a class="view-tab{{ ' active' if fl.view == 'mine' }}" href="/shots/mine{% if fl.q %}?q={{ fl.q | urlencode }}{% endif %}" data-title="UpinStudio · 分镜镜头 · 我的素材" data-view="mine" role="tab" aria-selected="{{ 'true' if fl.view == 'mine' else 'false' }}">
+    <span class="view-tab-icon" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+    </span>
+    <span class="view-tab-label">我的素材</span>
+  </a>
+  <a class="view-tab tab-favorite{{ ' active' if fl.view == 'favorite' }}" href="/shots/favorite{% if fl.q %}?q={{ fl.q | urlencode }}{% endif %}" data-title="UpinStudio · 分镜镜头 · 我的收藏" data-view="favorite" role="tab" aria-selected="{{ 'true' if fl.view == 'favorite' else 'false' }}">
+    <span class="view-tab-icon" aria-hidden="true">
+      <svg class="star-svg" width="14" height="14" viewBox="0 0 24 24" fill="{{ '#f59e0b' if fl.view == 'favorite' else 'none' }}" stroke="{{ '#f59e0b' if fl.view == 'favorite' else 'currentColor' }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+    </span>
+    <span class="view-tab-label">我的收藏</span>
+  </a>
+</div>

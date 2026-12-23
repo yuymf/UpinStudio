@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{#- 广告人工裁决队列（卡 t_44be9bc4 ②）
+    用户痛点：广告只占 4 条整条嫌疑，其余多为口播脸/贴片字卡误伤（误伤率 ~96%）；
+    判定商业内容必须人工把关。
+    列表与判据同源自 panel/commercial.py，零假数字。 -#}
+{% block title %}UpinStudio · 广告人工裁决队列{% endblock %}
+{% block page_id %}adjudication{% endblock %}
+
+{% block content %}
+<div class="adj-page" data-page="adjudication">
+  <div class="adj-head">
+    <div class="adj-eyebrow">Quality · 商业内容人工裁决队列</div>
+    <div class="adj-title-row">
+      <h1 class="adj-title">广告裁决队列</h1>
+      <span class="adj-badge-total" data-testid="adj-total-badge">共 {{ summary.total }} 条嫌疑</span>
+    </div>
+    <p class="adj-lede">
+      依据口播关键词频与 ASR 文本密度综合评估的 <b>{{ summary.total }}</b> 条候选。绝大多数为误伤，请人工审核：确认广告将隔离移出分镜库，误报则放行；支持随时撤销，无物理删除风险。
+    </p>
+
+    <!-- 顶部进度条：已裁决 X / 104（真实取自账本与当前库） -->
+    <div class="adj-progress-card" data-testid="adj-progress-card">
+      <div class="adj-progress-info">
+        <div class="adj-progress-label">
+          <span>裁决进度</span>
+          <b class="adj-progress-nums" data-testid="adj-progress-text">
+            已裁决 <span id="adj-done-count" data-testid="adj-done-count">{{ summary.adjudicated }}</span> / <span id="adj-total-count">{{ summary.total }}</span>
+          </b>
+        </div>
+        <div class="adj-progress-stats">
+          <span class="adj-stat-item is-rejected">已隔离广告: <b id="adj-stat-rejected">{{ summary.rejected }}</b></span>
+          <span class="adj-stat-item is-allowed">已放行: <b id="adj-stat-allowed">{{ summary.allowed }}</b></span>
+          <span class="adj-stat-item is-pending">待裁决: <b id="adj-stat-pending">{{ summary.pending }}</b></span>
+        </div>
+      </div>
+      {%- set pct = (summary.adjudicated * 100.0 / summary.total) if summary.total else 0.0 -%}
+      <div class="adj-progress-track" role="progressbar" aria-valuenow="{{ summary.adjudicated }}" aria-valuemin="0" aria-valuemax="{{ summary.total }}" aria-label="裁决完成度">
+        <div class="adj-progress-bar" id="adj-progress-bar" style="width: {{ pct }}%;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="adj-table-wrap">
+    <div class="adj-table-bar">
+      <div class="adj-filter-tabs" role="tablist" aria-label="筛选视图">
+        <button type="button" class="adj-tab on" data-filter="all" aria-selected="true">全部候选 ({{ summary.total }})</button>
+        <button type="button" class="adj-tab" data-filter="pending" aria-selected="false">待裁决 ({{ summary.pending }})</button>
+        <button type="button" class="adj-tab" data-filter="rejected" aria-selected="false">已隔离 ({{ summary.rejected }})</button>
+        <button type="button" class="adj-tab" data-filter="allowed" aria-selected="false">已放行 ({{ summary.allowed }})</button>
+      </div>
+      <div class="adj-actions-meta">
+        <span class="adj-meta-tip">按可疑度（强信号 / 词频密度）降序排列</span>
+      </div>
+    </div>
+
+    <div class="adj-list" id="adj-list" data-testid="adj-list">
+      {% for r in rows %}
+      <article class="adj-item tier-{{ r.tier }} state-{{ r.state }}"
+               id="adj-row-{{ r.asset_id }}"
+               data-asset-id="{{ r.asset_id }}"
+               data-state="{{ r.state }}"
+               data-tier="{{ r.tier }}"
+               data-testid="adj-row">
+        <div class="adj-item-meta">
+          <div class="adj-item-top">
+            <span class="adj-aid">#{{ r.asset_id }}</span>
+            <span class="adj-tier-tag tier-{{ r.tier }}">{{ '强嫌疑' if r.tier == 'strong' else '候选' }}</span>
+            <span class="adj-state-tag state-{{ r.state }}" id="adj-state-tag-{{ r.asset_id }}" data-testid="adj-row-state">{{ r.state_label }}</span>
+            {% if r.bvid %}
+            <a class="adj-bvid-link" href="{{ r.url }}" target="_blank" rel="noopener noreferrer" title="在新窗口打开源视频（{{ r.bvid }}）">{{ r.bvid }} ↗</a>
+            {% endif %}
+            <a class="adj-shots-link" href="/shots/all?asset_id={{ r.asset_id }}" title="在分镜墙查看该资产的所有镜头">查看 {{ r.shot_count }} 镜 ↗</a>
+          </div>
+          
+          <h2 class="adj-item-title" title="{{ r.title }}">{{ r.title }}</h2>
+          
+          <div class="adj-metrics">
+            <div class="adj-metric">
+              <span class="metric-k">命中词频</span>
+              <span class="metric-v">
+                <b>{{ r.hits }}</b> 次
+                {% if r.title_hits %}<i class="metric-sub">(标题 {{ r.title_hits }})</i>{% endif %}
+              </span>
+            </div>
+            <div class="adj-metric">
+              <span class="metric-k">千字密度</span>
+              <span class="metric-v"><b>{{ r.density_per_1k }}</b> /k字</span>
+            </div>
+            <div class="adj-metric">
+              <span class="metric-k">定位秒数</span>
+              <span class="metric-v">
+                <b>{{ r.located_sec }}</b>s
+                {% if r.first_sec is not none and r.last_sec is not none %}
+                <span class="metric-sub">({{ r.first_sec }}s ~ {{ r.last_sec }}s)</span>
+                {% endif %}
+              </span>
+            </div>
+            <div class="adj-metric">
+              <span class="metric-k">时长占比</span>
+              <span class="metric-v">
+                <b>{{ r.located_share_pct if r.located_share_pct is not none else '—' }}</b>{% if r.located_share_pct is not none %}%{% endif %}
+                <span class="metric-sub">总长 {{ r.duration_sec | dur }}</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="adj-terms-row">
+            <span class="terms-label">命中词:</span>
+            <div class="terms-chips">
+              {% for term, cnt in r.terms %}
+              <span class="term-chip"><b>{{ term }}</b> ×{{ cnt }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <div class="adj-item-ops">
+          <div class="adj-ops-group">
+            <button type="button" class="btn btn-danger btn-sm adj-btn-reject"
+                    data-action="reject"
+                    data-aid="{{ r.asset_id }}"
+                    data-testid="adj-btn-reject">
+              是广告 (隔离)
+            </button>
+            <button type="button" class="btn btn-outline btn-sm adj-btn-allow"
+                    data-action="allow"
+                    data-aid="{{ r.asset_id }}"
+                    data-testid="adj-btn-allow">
+              不是广告 (放行)
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm adj-btn-undo"
+                    data-action="undo"
+                    data-aid="{{ r.asset_id }}"
+                    data-testid="adj-btn-undo"
+                    {% if r.state == 'pending' %}hidden{% endif %}>
+              撤销判定
+            </button>
+          </div>
+
+          {#- 任务②动作三：只剪掉这一段（明确标注规划中/未实现，绝不放假按钮） -#}
+          <details class="adj-cut-segment-box" data-testid="adj-cut-segment-box">
+            <summary class="adj-cut-summary" title="展开查看片段剪辑说明">
+              <span class="cut-summary-icon" aria-hidden="true">✂</span>
+              <span>只剪掉这一段</span>
+              <span class="cut-badge-pending">功能规划中</span>
+            </summary>
+            <div class="adj-cut-details">
+              <p class="cut-note">
+                <b>说明</b>：自动按商业口播时间区间重切源视频并剔除的功能正在开发测试中，本期未上线。
+              </p>
+              {% if r.first_sec is not none and r.last_sec is not none %}
+              <div class="cut-actions">
+                <span class="cut-time-tip">嫌疑区间：<b>{{ r.first_sec }}s – {{ r.last_sec }}s</b></span>
+                <button type="button" class="btn btn-sm btn-ghost cut-copy-tc"
+                        data-copy="{{ r.first_sec }} – {{ r.last_sec }}"
+                        data-testid="cut-copy-tc">复制时间区间</button>
+                <a class="btn btn-sm btn-ghost" href="/shots/all?asset_id={{ r.asset_id }}" target="_blank">转到分镜切刀</a>
+              </div>
+              {% else %}
+              <div class="cut-actions">
+                <span class="cut-time-tip">（该片无字幕时间轴，无法精确定位入出点）</span>
+                <a class="btn btn-sm btn-ghost" href="/shots/all?asset_id={{ r.asset_id }}" target="_blank">转到分镜手切</a>
+              </div>
+              {% endif %}
+            </div>
+          </details>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="/static/adjudication.js?v={{ page_v }}" defer></script>
+{% endblock %}

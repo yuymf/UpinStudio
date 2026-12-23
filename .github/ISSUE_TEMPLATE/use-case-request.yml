@@ -1,0 +1,96 @@
+name: 场景需求 / Use-case request
+description: 你在达芬奇里的某个剪片流程，UpinStudio 现在接不上或者很别扭 —— 说说你想让它怎么跑。
+title: "[场景] "
+labels: ["use-case"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是给「用法」提的地方：你想让 UpinStudio 帮你做哪件事，现在卡在哪。
+
+        不是 Bug 报告（装不上、报错、结果不对请用「安装反馈」表单）。也不是功能许愿池 —— 写得越具体，越可能真的被做进去。
+
+        **不要**贴真实片名、文件名、客户信息、账号口令或内网地址。要举例子就用合成素材或者代号。
+
+  - type: textarea
+    id: workflow
+    attributes:
+      label: 你的剪片流程 / Your editing workflow
+      description: 你手上是什么素材、在达芬奇里想剪成什么，现在一步步怎么做。
+      placeholder: |
+        例如：每周拍 3–4 条 vlog，先按「有没有手持晃动」和「镜头长短」把可用镜头挑出来，再在达芬奇里拼粗剪。
+        现在我是在访达里一个个看…
+    validations:
+      required: true
+
+  - type: textarea
+    id: blocked
+    attributes:
+      label: 现在卡在哪 / Where it gets in the way
+      description: 哪一步接不上。是找不到镜头、筛不出来、导出用不了，还是界面上的哪个东西让你看不懂。
+      placeholder: |
+        例如：分镜镜头里只有运动强度和时长能筛；我按文件名搜不到想要的镜头；EDL 只有一支片…
+    validations:
+      required: true
+
+  - type: textarea
+    id: want
+    attributes:
+      label: 你希望它怎么做 / What you want instead
+      description: 描述你想要的按钮、筛选或导出长什么样，以及你会在什么时机点它。
+      placeholder: |
+        例如：想按「镜头时长」区间加「收藏」两个条件一起筛，并且能把筛出来的镜头时间码一次导成 CSV 粘到表格里…
+    validations:
+      required: true
+
+  - type: input
+    id: scale
+    attributes:
+      label: 素材规模与格式 / Footage scale and formats
+      description: 大概多少支片、多长、什么分辨率、什么封装和编码。数字大概就行。
+      placeholder: e.g. 约 200 支，单支 5–20 分钟，1080p / 4K，mp4 与 mov（h264 / h265 / ProRes）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: 素材从哪来 / Where the footage comes from
+      options:
+        - 自己拍的（相机 / 手机）
+        - 客户交付
+        - 录屏 / 直播回放
+        - 采购或授权的素材库
+        - 混合
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 现在拿什么顶 / What you use today
+      description: 没有这个功能时你怎么绕过，代价是什么。这一栏最能说明需求有多疼。
+    validations:
+      required: false
+
+  - type: dropdown
+    id: blocking
+    attributes:
+      label: 这事有多挡路 / How much does it block you
+      options:
+        - 每条片子都撞上，不解决就不用了
+        - 经常撞上，每次多花十几分钟
+        - 偶尔撞上，绕得过去
+        - 只是锦上添花
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认 / Confirmation
+      options:
+        - label: 我没有在这条里写真实片名、客户信息、口令、个人路径或内网地址。
+          required: true
+        - label: 我知道 UpinStudio 首版不含 AI 打标 / 语音转写 / BGM 识曲 / 语义检索，我要的不是把这几项「补回来」。
+          required: false

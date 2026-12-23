@@ -1,0 +1,361 @@
+{#- 筛选栏（§5.3）。自包含的顶层片段：整页里被 shots.html 包含，`?fragment=filters` 时单独返回。
+    facets 为 None（聚合查询失败）时仍然渲染：没有计数、没有比例宽度，控件照常可用。 -#}
+{%- set fl = filters or {} -%}
+{%- set fc = facets if facets else none -%}
+{%- set cur_band = fl.motion_band or '' -%}
+{%- set cur_tag = fl.tag_state or '' -%}
+{%- set cur_asset = fl.asset_id | string if fl.asset_id else '' -%}
+{%- set band_names = [('strong', '强运镜'), ('subtle', '微动'), ('still', '静止'), ('unverified', '未验证')] -%}
+{%- set dur_lo = fl.dur_min if fl.dur_min not in (none, '') else '0' -%}
+{%- set dur_hi = fl.dur_max if fl.dur_max not in (none, '') else '20' -%}
+{%- set scale_n = fc.scale_selected_n if fc else (fl.shot_scale or []) | length -%}
+{%- set usab_n = fc.usability_selected_n if (fc and fc.usability_selected_n is defined) else (fl.usability or []) | length -%}
+{%- set mood_n = fc.mood_primary_selected_n if (fc and fc.mood_primary_selected_n is defined) else (fl.mood_primary or []) | length -%}
+{%- set direction_n = fc.direction_selected_n if (fc and fc.direction_selected_n is defined) else (fl.direction or []) | length -%}
+{%- set dir_opts = (fc.directions or []) if fc else [] -%}
+{%- set dir_tagged = dir_opts | rejectattr('value', 'equalto', '__untagged__') | list -%}
+{%- set dir_has_values = (dir_tagged | length > 0) or (direction_n > 0) -%}
+<form class="rail" id="filters" method="get" action="/shots/{{ fl.view or 'author' }}">
+  {#- 不在表单控件里的筛选项用 hidden 带上，提交/无刷新取值时才不会丢 -#}
+  {#- view 已承载在子路由路径里（/shots/<view>），不再进 query，故只留 id 供 JS 读当前视图 -#}
+  <input type="hidden" id="filter-view" value="{{ fl.view or 'author' }}">
+  {% if fl.shelf %}<input type="hidden" name="shelf" id="filter-shelf" value="{{ fl.shelf }}">{% endif %}
+  {% if fl.author %}<input type="hidden" name="author" id="filter-author" value="{{ fl.author }}">{% endif %}
+  {% if fl.platform %}<input type="hidden" name="platform" id="filter-platform" value="{{ fl.platform }}">{% endif %}
+  <input type="hidden" name="sort" id="filter-sort" value="{{ fl.sort or 'relevance' }}">
+  {% if cur_band %}<input type="hidden" name="motion_band" value="{{ cur_band }}">{% endif %}
+  {% if cur_tag %}<input type="hidden" name="tag_state" value="{{ cur_tag }}">{% endif %}
+  {% if fl.quality_status %}<input type="hidden" name="quality_status" value="{{ fl.quality_status }}">{% endif %}
+  {% if fl.tagged %}<input type="hidden" name="tagged" value="{{ fl.tagged }}">{% endif %}
+  {#- 闸门与隔离位的表单持久化（无刷新提交与回退时不丢档）。
+      卡 t_fd79a057：缺省档 = 全库（OFF），所以**只有 ON 才需要隐藏域**；
+      反过来 `INSP_USABLE_GATE=1` 的部署里缺省是 ON，那时 OFF 才要显式带 `usable_only=0`。
+      判据是「当前档位 != 服务端缺省档」，缺省值从 facets 的 `gate.default_on` 读
+      （面板 .py 不热加载：旧 handler 没这个键时兜底成 false，与新版一致）。 -#}
+  {%- set gate_on = fl.usable_only if fl.usable_only is defined else false -%}
+  {%- set gate_default = (fc.gate.default_on if fc and fc.gate is defined and fc.gate.default_on is defined else false) -%}
+  {%- if gate_on != gate_default %}<input type="hidden" name="usable_only" value="{{ '1' if gate_on else '0' }}">{% endif -%}
+  {%- if fl.show_rejected is defined and fl.show_rejected %}<input type="hidden" name="show_rejected" value="1">{% endif -%}
+  {%- if fl.search_mode and fl.search_mode != 'keyword' %}<input type="hidden" name="search_mode" id="filter-search-mode" value="{{ fl.search_mode }}">{% else %}<input type="hidden" name="search_mode" id="filter-search-mode" value="keyword" disabled>{% endif -%}
+
+  {#- 视图切换 chips 已上移到页头第二行（_viewtabs.html），此处不再重复渲染 -#}
+
+  <div class="rail-search-bar" role="search">
+    <div class="search-input-wrap">
+      <span class="search-icon" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </span>
+      <input type="search" name="q" id="search-input" class="search-input"
+             placeholder="搜索镜头描述、主体、情绪、分类..."
+             value="{{ fl.q or '' }}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+             aria-label="搜索镜头关键词">
+      <button type="button" class="search-clear{{ ' is-visible' if fl.q else '' }}" id="search-clear"
+              title="清空搜索词" aria-label="清空搜索词">×</button>
+      <div class="search-bar-progress" id="search-progress" aria-hidden="true"></div>
+    </div>
+
+    <div class="search-mode-seg" role="group" aria-label="检索模式切换" data-testid="search-mode-segment">
+      <button type="button" class="search-mode-btn{{ ' on' if (fl.search_mode or 'keyword') == 'keyword' else '' }}"
+              data-mode-switch="keyword"
+              aria-pressed="{{ 'true' if (fl.search_mode or 'keyword') == 'keyword' else 'false' }}"
+              title="关键词字面检索（精准匹配）">
+        <svg class="seg-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+        <span>关键词</span>
+      </button>
+      <button type="button" class="search-mode-btn{{ ' on' if fl.search_mode == 'semantic' else '' }}"
+              data-mode-switch="semantic"
+              aria-pressed="{{ 'true' if fl.search_mode == 'semantic' else 'false' }}"
+              title="语义向量相似度检索（支持意图与近义匹配）">
+        <svg class="seg-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"></path></svg>
+        <span>语义搜索</span>
+      </button>
+    </div>
+    
+    <div class="search-presets" role="group" aria-label="快捷剪辑预设">
+      <span class="preset-label">快捷预设:</span>
+      <button type="button" class="preset-btn" data-preset="quick-cut"
+              title="强运镜 + 时长≤1.0s + 运动量降序">快切素材</button>
+      <button type="button" class="preset-btn" data-preset="vlog-broll"
+              title="旅行/生活方向 + 静止运镜">Vlog 空镜</button>
+      <button type="button" class="preset-btn" data-preset="impact-frame"
+              title="强运镜 + 特写/大特写 + 运动量降序">混剪冲击帧</button>
+    </div>
+  </div>
+
+  {% if active_chips %}
+  <div class="rail-chips-row" id="active-chips-row">
+    <span class="rail-k">已选</span>
+    <div class="active-chips">
+      {% for chip in active_chips %}
+      <span class="filter-chip" data-key="{{ chip.key }}" data-value="{{ chip.value }}">
+        <span class="chip-label">{{ chip.label }}</span>
+        <button type="button" class="chip-remove" data-remove-key="{{ chip.key }}" data-remove-value="{{ chip.value }}" aria-label="移除筛选：{{ chip.label }}">×</button>
+      </span>
+      {% endfor %}
+      <button type="button" class="chip-clear-all" id="clear-all-filters">清空全部筛选</button>
+    </div>
+  </div>
+  {% endif %}
+
+  {#- 书架概览模式（未下钻且无筛选参数时）：把下方的具体筛选维度收纳进轻量折叠抽屉，让高颜值书架画册在首屏直接呈现 -#}
+  {%- set is_shelf_overview = (fl.view and fl.view not in ('all', 'favorite', 'mine') and not fl.shelf and not active_chips) -%}
+  {% if is_shelf_overview %}
+  <details class="shelf-filters-collapse">
+    <summary class="shelf-filters-toggle">
+      <span class="shelf-filters-title">高级参数筛选（运动强度、时长、标签）</span>
+      <span class="shelf-filters-arrow" aria-hidden="true">▾</span>
+    </summary>
+    <div class="shelf-filters-drawer">
+  {% endif %}
+
+  {#- ① 顶部「只看可用素材」开关（卡 t_44be9bc4）：位置与样式沿用现有 facet 外壳，
+      旁边显示真实计数，关闭立刻回到全库，状态进 URL。初值只读服务端 filters.usable_only -#}
+  {%- set usable_n = (fc.usable_count if fc and fc.usable_count is defined else none) -%}
+  {%- set all_n    = (fc.all_count    if fc and fc.all_count    is defined else none) -%}
+  {%- set gate_url_on  = fc.usable_url       if fc and fc.usable_url       is defined else '' -%}
+  {%- set gate_url_off = fc.all_shots_url    if fc and fc.all_shots_url    is defined else '' -%}
+  {%- if gate_url_on or gate_url_off -%}
+  <div class="rail-row rail-row-gate" data-testid="rail-shelf-gate" data-usable-only="{{ '1' if gate_on else '0' }}">
+    <span class="rail-k">可用素材</span>
+    <div class="seg gate-facet-seg" role="group" aria-label="可用素材闸门">
+      <a class="seg-i{{ ' on' if gate_on }}"
+         data-testid="facet-gate-on"
+         href="{{ gate_url_on }}"
+         aria-pressed="{{ 'true' if gate_on else 'false' }}">只看可用</a>
+      <a class="seg-i{{ ' on' if not gate_on }}"
+         data-testid="facet-gate-off"
+         href="{{ gate_url_off }}"
+         aria-pressed="{{ 'true' if not gate_on else 'false' }}">全库</a>
+    </div>
+    {%- if fl.view != 'mine' and usable_n is not none and all_n is not none -%}
+    <span class="gate-real-counts" data-testid="facet-gate-counts">
+      <span class="gate-count-label">可用</span> <b class="gate-usable-num" data-testid="facet-count-usable">{{ usable_n | num }}</b>
+      <span class="gate-slash" aria-hidden="true">/</span>
+      <span class="gate-count-label">总数</span> <b class="gate-all-num" data-testid="facet-count-all">{{ all_n | num }}</b>
+    </span>
+    {%- endif -%}
+  </div>
+  {%- endif -%}
+
+  {#- 色调：12 档色相桶 + 灰/无彩（= hue_bucket 的 13 个值，顺序与 schema/022 的
+      ARRAY[...] 一致）。整组默认 hidden：hue-filter.js 会先探一次 /api/shots，
+      确认 item 里有 hue_bucket 且 `?hue_bucket=red` 真能改变命中数之后才揭示。
+      后端字段没就绪时不是「显示一排点了没反应的按钮」，而是整组不存在。 -#}
+  {%- set hue_buckets = [
+      ('red', '红', '#d94a3d', ''),
+      ('orange', '橙', '#e08a3c', ''),
+      ('yellow', '黄', '#d9b13b', ''),
+      ('yellow-green', '黄绿', '#a8bd3c', ''),
+      ('green', '绿', '#3f9e57', ''),
+      ('spring-green', '春绿', '#35b98a', ''),
+      ('cyan', '青', '#2fa8b8', ''),
+      ('azure', '天蓝', '#3b86d1', ''),
+      ('blue', '蓝', '#3f5fd0', ''),
+      ('violet', '紫', '#7a5ad6', ''),
+      ('magenta', '品红', '#bf4bb0', ''),
+      ('rose', '玫红', '#d6497a', ''),
+      ('neutral', '灰/无彩', '', 'is-neutral')
+  ] -%}
+  <div class="rail-row rail-row-hue" id="hue-row" hidden>
+    <span class="rail-k">色调</span>
+    <div class="hue-chips" role="group" aria-label="按镜头主色调筛选（可多选，与其它筛选叠加）">
+      <button type="button" class="hue-chip hue-all is-on" data-hue="" aria-pressed="true" title="不按色调筛选">全部</button>
+      {% for v, label, hex, cls in hue_buckets %}
+      <button type="button" class="hue-chip{{ ' ' if cls }}{{ cls }}" data-hue="{{ v }}"
+              aria-pressed="false" title="{{ label }} · {{ v }}"
+              {%- if hex %} style="--sw:{{ hex }}"{% endif %}>
+        <i class="hue-sw" aria-hidden="true"{% if hex %} style="--sw:{{ hex }}"{% endif %}></i><span class="hue-name">{{ label }}</span>
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="rail-row">
+    <span class="rail-k">运动</span>
+    <div class="bands" role="group" aria-label="运动强度">
+      {% if fc %}
+      <a class="band band-all{{ ' on' if not cur_band }}" href="{{ fc.motion_all_url or ('/shots/' ~ (fl.view or 'author')) }}" aria-pressed="{{ 'false' if cur_band else 'true' }}">全部<b>{{ fc.motion_total | num }}</b></a>
+      {% for b in fc.motion_bands or [] %}
+      <a class="band b-{{ b.value }}{{ ' on' if b.active }}" href="{{ b.url }}"
+         style="--w:{{ b.share }}%" aria-pressed="{{ 'true' if b.active else 'false' }}">{{ b.label }}<b>{{ b.count | num }}</b></a>
+      {% endfor %}
+      {% else %}
+      <a class="band band-all{{ ' on' if not cur_band }}" href="/shots/{{ fl.view or 'author' }}" aria-pressed="{{ 'false' if cur_band else 'true' }}">全部</a>
+      {% for value, name in band_names %}
+      <a class="band b-{{ value }}{{ ' on' if cur_band == value }}" href="/shots/{{ fl.view or 'author' }}?motion_band={{ value }}"
+         aria-pressed="{{ 'true' if cur_band == value else 'false' }}">{{ name }}</a>
+      {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="rail-row">
+    <span class="rail-k">时长</span>
+    <div class="dur">
+      <div class="hist" aria-hidden="true">
+        {% if fc and fc.durations %}
+        {% for h in fc.durations.buckets or [] %}
+        <i style="height:{{ h.pct }}%" class="{{ 'in' if h.in_range }}"></i>
+        {% endfor %}
+        {% endif %}
+      </div>
+      <div class="dur-sliders">
+        <input type="range" name="dur_min" min="0" max="20" step="0.1" value="{{ dur_lo }}" aria-label="最短时长（秒）">
+        <input type="range" name="dur_max" min="0" max="20" step="0.1" value="{{ dur_hi }}" aria-label="最长时长（秒）">
+      </div>
+      <output class="dur-out" for="dur_min dur_max">{{ dur_lo }} – {{ dur_hi }} 秒</output>
+      <div class="presets">
+        <button type="button" data-dur="6,10">≈8 秒</button>
+        <button type="button" data-dur="0,3">≤3 秒</button>
+        <button type="button" data-dur="3,8">3–8 秒</button>
+        <button type="button" data-dur="">全部</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="rail-row">
+    <span class="rail-k">标签</span>
+
+    <details class="pop" data-pop="shot_scale">
+      <summary>{{ fl.scale_label or '景别' }}{% if scale_n %}<i>{{ scale_n }}</i>{% endif %}</summary>
+      <div class="pop-body">
+        {% if fc %}
+        {% for o in fc.shot_scales or [] %}
+        <label class="opt{{ ' on' if o.active }}">
+          <input type="checkbox" name="shot_scale" value="{{ o.value }}"{{ ' checked' if o.active }}>
+          <span class="opt-k">{{ o.label }}</span>
+          <span class="opt-n">{{ o.count | num }}</span>
+        </label>
+        {% endfor %}
+        {% else %}
+        {% for v in fl.shot_scale or [] %}
+        <label class="opt on">
+          <input type="checkbox" name="shot_scale" value="{{ v }}" checked>
+          <span class="opt-k">{{ '未打标' if v == '__untagged__' else v }}</span>
+        </label>
+        {% else %}
+        <p class="opt-note">景别选项暂时读不出来。</p>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </details>
+
+    {#- 机位（camera）筛选已下架：schema v3 起 camera 从 VLM 剥离走 DIS 光流，字段不再更新。
+        taxonomies.camera 词表保留；DIS 光流的 camera_geo 若将来入库，在下方恢复
+        details[data-pop=camera] 弹层即可（值仍走 taxonomies，勿硬编码）。 -#}
+
+    <details class="pop" data-pop="usability">
+      <summary>可用性{% if usab_n %}<i>{{ usab_n }}</i>{% endif %}</summary>
+      <div class="pop-body">
+        {% if fc and fc.usabilities %}
+        {% for o in fc.usabilities %}
+        <label class="opt{{ ' on' if o.active }}">
+          <input type="checkbox" name="usability" value="{{ o.value }}"{{ ' checked' if o.active }}>
+          <span class="opt-k">{{ o.label }}</span>
+          <span class="opt-n">{{ o.count | num }}</span>
+        </label>
+        {% endfor %}
+        {% else %}
+        {% for v in fl.usability or [] %}
+        <label class="opt on">
+          <input type="checkbox" name="usability" value="{{ v }}" checked>
+          <span class="opt-k">{{ '未打标' if v == '__untagged__' else v }}</span>
+        </label>
+        {% else %}
+        <p class="opt-note">可用性词表暂时读不出来。</p>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </details>
+
+    <details class="pop" data-pop="mood_primary">
+      <summary>主情绪{% if mood_n %}<i>{{ mood_n }}</i>{% endif %}</summary>
+      <div class="pop-body">
+        {% if fc and fc.moods_primary %}
+        {% for o in fc.moods_primary %}
+        <label class="opt{{ ' on' if o.active }}">
+          <input type="checkbox" name="mood_primary" value="{{ o.value }}"{{ ' checked' if o.active }}>
+          <span class="opt-k">{{ o.label }}</span>
+          <span class="opt-n">{{ o.count | num }}</span>
+        </label>
+        {% endfor %}
+        {% else %}
+        {% for v in fl.mood_primary or [] %}
+        <label class="opt on">
+          <input type="checkbox" name="mood_primary" value="{{ v }}" checked>
+          <span class="opt-k">{{ '未打标' if v == '__untagged__' else v }}</span>
+        </label>
+        {% else %}
+        <p class="opt-note">主情绪词表暂时读不出来。</p>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </details>
+
+    <details class="pop{{ ' pop-disabled' if not dir_has_values }}" data-pop="direction"{% if not dir_has_values %} aria-disabled="true"{% endif %}>
+      <summary>{{ fl.direction_label or '内容方向' }}{% if direction_n %}<i>{{ direction_n }}</i>{% elif not dir_has_values %}<i>词表建设中</i>{% endif %}</summary>
+      <div class="pop-body">
+        {% if dir_has_values and fc %}
+        {% for o in dir_opts %}
+        <label class="opt{{ ' on' if o.active }}">
+          <input type="checkbox" name="direction" value="{{ o.value }}"{{ ' checked' if o.active }}>
+          <span class="opt-k">{{ o.label }}</span>
+          <span class="opt-n">{{ o.count | num }}</span>
+        </label>
+        {% endfor %}
+        {% elif direction_n %}
+        {% for v in fl.direction or [] %}
+        <label class="opt on">
+          <input type="checkbox" name="direction" value="{{ v }}" checked>
+          <span class="opt-k">{{ '未打标' if v == '__untagged__' else v }}</span>
+        </label>
+        {% endfor %}
+        {% else %}
+        <p class="opt-note">内容方向词表正在建设中，打标接入后即可按方向筛选。</p>
+        {% endif %}
+      </div>
+    </details>
+
+    <div class="seg" role="group" aria-label="打标状态">
+      {% if fc %}
+      {% for t in fc.tag_states or [] %}
+      <a class="seg-i{{ ' on' if t.active }}" href="{{ t.url }}" aria-pressed="{{ 'true' if t.active else 'false' }}">{{ t.label }}</a>
+      {% endfor %}
+      {% else %}
+      <a class="seg-i{{ ' on' if not cur_tag }}" href="/shots/{{ fl.view or 'author' }}" aria-pressed="{{ 'false' if cur_tag else 'true' }}">全部</a>
+      <a class="seg-i{{ ' on' if cur_tag == 'any' }}" href="/shots/{{ fl.view or 'author' }}?tag_state=any" aria-pressed="{{ 'true' if cur_tag == 'any' else 'false' }}">已打标</a>
+      <a class="seg-i{{ ' on' if cur_tag == 'none' }}" href="/shots/{{ fl.view or 'author' }}?tag_state=none" aria-pressed="{{ 'true' if cur_tag == 'none' else 'false' }}">未打标</a>
+      {% endif %}
+    </div>
+
+    <details class="pop" data-pop="asset_id">
+      <summary>{{ fl.asset_label or '全部资产' }}</summary>
+      <div class="pop-body">
+        <label class="opt{{ ' on' if not cur_asset }}">
+          <input type="radio" name="asset_id" value=""{{ ' checked' if not cur_asset }}>
+          <span class="opt-k">全部资产</span>
+        </label>
+        {% if fc %}
+        {% for a in fc.assets or [] %}
+        <label class="opt{{ ' on' if a.active }}">
+          <input type="radio" name="asset_id" value="{{ a.value }}"{{ ' checked' if a.active }}>
+          <span class="opt-k">{{ a.label }}</span>
+        </label>
+        {% endfor %}
+        {% elif cur_asset %}
+        <label class="opt on">
+          <input type="radio" name="asset_id" value="{{ cur_asset }}" checked>
+          <span class="opt-k">资产 #{{ cur_asset }}</span>
+        </label>
+        {% endif %}
+      </div>
+    </details>
+
+    <noscript><button class="btn rail-apply" type="submit">应用筛选</button></noscript>
+    <a class="rail-reset" href="/shots/{{ fl.view or 'author' }}">清除</a>
+  </div>
+  {% if is_shelf_overview %}
+    </div>
+  </details>
+  {% endif %}
+</form>

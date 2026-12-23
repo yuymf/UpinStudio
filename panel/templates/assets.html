@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+{% block header_sub %}
+<div class="top-sub">
+  <div class="view-tabs" role="tablist" aria-label="资产多维分类专柜">
+    <a class="view-tab{{ ' active' if (view == 'author' or not view) }}" href="/assets/author{% if q %}?q={{ q | urlencode }}{% endif %}" data-view="author" role="tab" aria-selected="{{ 'true' if (view == 'author' or not view) else 'false' }}">
+      <span class="view-tab-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+      </span>
+      <span class="view-tab-label">按博主</span>
+    </a>
+    <a class="view-tab{{ ' active' if view == 'all' }}" href="/assets/all{% if q %}?q={{ q | urlencode }}{% endif %}" data-view="all" role="tab" aria-selected="{{ 'true' if view == 'all' else 'false' }}">
+      <span class="view-tab-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+      </span>
+      <span class="view-tab-label">全部</span>
+    </a>
+    <a class="view-tab{{ ' active' if view == 'category' }}" href="/assets/category{% if q %}?q={{ q | urlencode }}{% endif %}" data-view="category" role="tab" aria-selected="{{ 'true' if view == 'category' else 'false' }}">
+      <span class="view-tab-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+      </span>
+      <span class="view-tab-label">按种类</span>
+    </a>
+    <a class="view-tab{{ ' active' if view == 'platform' }}" href="/assets/platform{% if q %}?q={{ q | urlencode }}{% endif %}" data-view="platform" role="tab" aria-selected="{{ 'true' if view == 'platform' else 'false' }}">
+      <span class="view-tab-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
+      </span>
+      <span class="view-tab-label">按平台</span>
+    </a>
+    <a class="view-tab{{ ' active' if view == 'mine' }}" href="/assets/mine{% if q %}?q={{ q | urlencode }}{% endif %}" data-view="mine" role="tab" aria-selected="{{ 'true' if view == 'mine' else 'false' }}">
+      <span class="view-tab-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+      </span>
+      <span class="view-tab-label">我的素材</span>
+    </a>
+  </div>
+  {% include "_status.html" %}
+</div>
+{% endblock %}
+{% block content %}
+<svg style="display:none" aria-hidden="true">
+  <defs>
+    <symbol id="ic-pipe-cut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></symbol>
+    <symbol id="ic-pipe-sub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></symbol>
+    <symbol id="ic-pipe-bgm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></symbol>
+    <symbol id="ic-asset-del" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></symbol>
+  </defs>
+</svg>
+
+{#- 资产画册卡片：href 由调用方决定（全部画册→镜头检索；专柜书架→拉片工作台） -#}
+{%- macro asset_card(a, href, cta) -%}
+<article class="asset-card" data-asset-id="{{ a.id }}" data-asset-title="{{ a.display_title }}" data-shot-count="{{ a.shot_count }}" data-source="{{ a.source or '' }}" data-bvid="{{ a.bvid or '' }}" data-owned="{{ '1' if view == 'mine' else '0' }}">
+  <a class="asset-card-hit" href="{{ href }}" aria-label="{{ cta }}：{{ a.display_title }}（共 {{ a.shot_count }} 镜）">
+    <div class="asset-poster-wrap">
+      <span class="asset-book-spine" aria-hidden="true"></span>
+      {% if a.poster_idx is not none %}
+      <img class="asset-poster-img{{ ' is-quarantined' if a.quality_status == 'rejected' }}" src="/thumbs/{{ a.id }}/{{ a.poster_idx }}.jpg"
+           srcset="/thumbs/{{ a.id }}/{{ a.poster_idx }}.jpg 160w, /keyframes/{{ a.id }}/{{ a.poster_idx }}.jpg 1280w"
+           sizes="160px" width="320" height="180" loading="lazy" decoding="async" alt="{{ a.display_title }} 封面">
+      {% else %}
+      <span class="asset-noimg">无关键帧</span>
+      {% endif %}
+      {%- if a.quality_status == 'rejected' -%}
+      <div class="asset-quarantine-overlay" data-testid="asset-quarantine-overlay">
+        <span class="asset-quarantine-badge">已隔离：商业内容</span>
+      </div>
+      {%- endif -%}
+      <span class="asset-shot-pill">{{ a.shot_count }} 镜</span>
+    </div>
+    <div class="asset-body">
+      <h3 class="asset-title" title="{{ a.display_title }}">{{ a.display_title }}</h3>
+      <p class="asset-sub">{{ a.source }}{% if a.width %} · {{ a.width }}×{{ a.height }}{% endif %}{% if a.bvid %} · {{ a.bvid }}{% endif %}</p>
+      <div class="asset-chips">
+        {% if a.subject_label %}<span class="chip">{{ a.subject_label }}</span>{% endif %}
+        {% if a.subclass_label %}<span class="chip chip-sub">{{ a.subclass_label }}</span>{% endif %}
+        {% if a.media_label and a.media_label != '视频片段' %}<span class="chip chip-media">{{ a.media_label }}</span>{% endif %}
+        {% if not a.subject_label %}<span class="chip chip-none">未分类</span>{% endif %}
+      </div>
+      <div class="asset-bars">
+        <span class="meter" title="语义打标 (VLM)：Qwen3-VL 镜头长描述覆盖率"><span class="meter-k">语义 (VLM)</span><span class="meter-track"><i style="width:{{ a.scale_pct }}%"></i></span><span class="meter-v">{{ a.scale_tagged }}/{{ a.shot_count }}</span></span>
+      </div>
+      {#- 流水线多阶段全链路状态徽章 (切镜 / 字幕 / BGM / 语义打标 VLM) -#}
+      {% if a.pipeline %}
+      <div class="asset-pipeline-row" aria-label="流水线处理状态">
+        <span class="pipe-badge pipe-{{ a.pipeline.scene_cut }}" title="切镜检测：{{ '已完成' if a.pipeline.scene_cut == 'done' else '处理中/排队' }}">
+          <svg width="10" height="10" aria-hidden="true"><use href="#ic-pipe-cut"/></svg>
+          <span>切镜</span>
+        </span>
+        <span class="pipe-badge pipe-{{ a.pipeline.subtitles }}" title="字幕识别：{% if a.pipeline.subtitles == 'done' %}已就绪{% elif a.pipeline.subtitles == 'no_speech' %}本片无人声对白（Whisper 已判定无语音）{% else %}待生成{% endif %}">
+          <svg width="10" height="10" aria-hidden="true"><use href="#ic-pipe-sub"/></svg>
+          <span>字幕</span>
+        </span>
+        <span class="pipe-badge pipe-{{ a.pipeline.bgm }}" title="BGM识别：{{ '已识别' if a.pipeline.bgm == 'done' else ('未检出商业曲' if a.pipeline.bgm == 'none' else '待识别') }}">
+          <svg width="10" height="10" aria-hidden="true"><use href="#ic-pipe-bgm"/></svg>
+          <span>BGM</span>
+        </span>
+        <span class="pipe-badge pipe-progress" title="{{ a.pipeline.tagging.label }}：{{ a.pipeline.tagging.text }}">
+          <svg class="pipe-ring-svg" width="12" height="12" viewBox="0 0 36 36" aria-hidden="true">
+            <path class="pipe-ring-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"></path>
+            <path class="pipe-ring-fill" stroke-dasharray="{{ a.pipeline.tagging.pct }}, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"></path>
+          </svg>
+          <span>{{ a.pipeline.tagging.text }}</span>
+        </span>
+      </div>
+      {% endif %}
+    </div>
+    <div class="asset-figs">
+      <span class="fig-s"><b>{{ a.shot_count }}</b><span>镜</span></span>
+      <span class="fig-s"><b>{{ a.duration_sec | dur }}</b><span>时长</span></span>
+      {% if a.width and a.width >= 3840 %}
+      <span class="badge" style="color:#fbbf24;border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.12);font-weight:700;">4K UHD</span>
+      {% elif a.width and a.width >= 1920 %}
+      <span class="badge" style="color:#38bdf8;border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.1);">1080P FHD</span>
+      {% elif a.width %}
+      <span class="badge">{{ a.width }}×{{ a.height }}</span>
+      {% endif %}
+      {%- if a.quality_status == 'rejected' -%}
+      <span class="badge b-rejected" data-testid="asset-badge-rejected">已隔离：{{ '商业内容' if (a.reject_reason and ('commercial' in a.reject_reason or 'sponsor' in a.reject_reason)) else (a.quality_label or '已隔离') }}</span>
+      {%- else -%}
+      <span class="badge b-{{ a.quality_status }}">{{ a.quality_label }}</span>
+      {%- endif -%}
+    </div>
+  </a>
+  <div class="asset-card-actions">
+    <button class="asset-del-btn" type="button" data-asset-del="{{ a.id }}" data-asset-title="{{ a.display_title }}" data-shot-count="{{ a.shot_count }}" aria-label="删除资产 {{ a.display_title }}" title="删除资产（弹出二次防误触确认）">
+      <svg width="15" height="15"><use href="#ic-asset-del"/></svg>
+    </button>
+  </div>
+</article>
+{%- endmacro -%}
+
+{#- ---------- 画册搜索条 ----------
+   位置固定在 content 顶部、控制条之前：四个视图 + 专柜下钻都渲染同一条，
+   所以不能塞进只对 view=all 渲染的 `.assets-control-bar`。
+   Enter / 表单提交是唯一触发方式（原生 GET，禁用 JS 也能用）：下钻层首屏实测 1.32s，
+   逐字自动提交会打成幻灯片，所以刻意不做 input 事件提交。
+   视觉全部复用 rail 那套 .search-input-wrap / .search-icon / .search-input / .search-clear；
+   `×` 用 <a> 而不是 <button>，href 就是「去掉 q、保留其余筛选」的地址 ——
+   无 JS 也能清词，JS 只负责桌面焦点回填与 IME 组字守卫（见 static/assets-search.js）。 -#}
+{%- set _keep = [] -%}
+{%- if filters is defined and filters -%}
+{%- if filters.quality_status %}{% set _ = _keep.append('quality_status=' ~ (filters.quality_status | urlencode)) %}{% endif -%}
+{%- if filters.motion_band %}{% set _ = _keep.append('motion_band=' ~ (filters.motion_band | urlencode)) %}{% endif -%}
+{%- if filters.tagged is defined and filters.tagged %}{% set _ = _keep.append('tagged=' ~ (filters.tagged | urlencode)) %}{% endif -%}
+{%- endif -%}
+{%- if shelf %}{% set _ = _keep.append('shelf=' ~ (shelf | urlencode)) %}{% endif -%}
+{%- set _qless_href = '/assets/' ~ view ~ ('?' ~ (_keep | join('&')) if _keep else '') -%}
+<div class="assets-search-bar" role="search">
+  <form class="assets-search" id="assets-search-form" method="get" action="/assets/{{ view }}">
+    {%- if filters is defined and filters -%}
+    {%- if filters.quality_status %}<input type="hidden" name="quality_status" value="{{ filters.quality_status }}">{% endif -%}
+    {%- if filters.motion_band %}<input type="hidden" name="motion_band" value="{{ filters.motion_band }}">{% endif -%}
+    {%- if filters.tagged is defined and filters.tagged %}<input type="hidden" name="tagged" value="{{ filters.tagged }}">{% endif -%}
+    {%- endif -%}
+    {%- if shelf %}<input type="hidden" name="shelf" value="{{ shelf }}">{% endif -%}
+    <div class="search-input-wrap">
+      <span class="search-icon" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </span>
+      <input type="search" class="search-input" name="q" id="assets-search-input"
+             value="{{ q or '' }}" placeholder="搜索视频标题、博主、分类…"
+             aria-label="搜索视频" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <a class="search-clear{{ ' is-visible' if q else '' }}" id="assets-search-clear"
+         href="{{ _qless_href }}" title="清空搜索词" aria-label="清空搜索词">&times;</a>
+    </div>
+  </form>
+</div>
+
+<div class="assets-control-bar">
+  {%- if view == 'all' or not view -%}
+  <form class="rail" id="filters" method="get" action="/assets/all">
+    <div class="rail-row">
+      <span class="rail-k">质量</span>
+      <div class="seg" role="group" aria-label="质量状态">
+        {% for q in facets.quality %}
+        <a class="seg-i{{ ' on' if q.active }}" href="{{ q.url }}" aria-pressed="{{ 'true' if q.active else 'false' }}">{{ q.label }}</a>
+        {% endfor %}
+      </div>
+      <span class="rail-k">运动</span>
+      <div class="seg" role="group" aria-label="运动强度">
+        <a class="seg-i{{ ' on' if not filters.motion_band }}" href="{{ facets.motion_all_url }}" aria-pressed="{{ 'false' if filters.motion_band else 'true' }}">全部</a>
+        {% for b in facets.motion_bands %}
+        <a class="seg-i{{ ' on' if b.active }}" href="{{ b.url }}" aria-pressed="{{ 'true' if b.active else 'false' }}">{{ b.label }}</a>
+        {% endfor %}
+      </div>
+      <span class="rail-k">打标</span>
+      <div class="seg" role="group" aria-label="打标状态">
+        {% for t in facets.tagged %}
+        <a class="seg-i{{ ' on' if t.active }}" href="{{ t.url }}" aria-pressed="{{ 'true' if t.active else 'false' }}">{{ t.label }}</a>
+        {% endfor %}
+      </div>
+      <a class="rail-reset" href="/assets/all">清除</a>
+    </div>
+  </form>
+  {%- endif -%}
+</div>
+
+{%- if view not in ('all', 'mine') and view -%}
+  {%- if shelf -%}
+  {#- 专柜下钻：该专柜的整片书架（片 → 拉片工作台），不再跳镜头层 -#}
+  <nav class="shelf-breadcrumb" aria-label="资产书架导航">
+    <a class="shelf-back-link" href="/assets/{{ view }}{% if q %}?q={{ q | urlencode }}{% endif %}" data-shelf-back>
+      <span class="shelf-back-icon" aria-hidden="true">&larr;</span> [返回{{ '博主' if view == 'author' else ('种类' if view == 'category' else '平台') }}书架]
+    </a>
+    <span class="shelf-breadcrumb-sep" aria-hidden="true">/</span>
+    <span class="shelf-breadcrumb-trail">
+      资产 / {{ '按博主' if view == 'author' else ('按种类' if view == 'category' else '按平台') }} / <span class="shelf-breadcrumb-current">{{ shelf_detail.label if shelf_detail else shelf }}</span>
+    </span>
+    {#- 有 q 时藏掉这个徽章：shelf_detail 的支数/镜数已被后端按 q 过滤（lloyd 卡），
+        而下面拉片报告面板仍是整柜口径（29,060 镜），两个「镜」并排会互相打脸；
+        命中信息由下面结果头「匹配 "q" · N 支视频」承担，不重复数字。
+        无 q 时保持原样（整柜：N 支视频 · M 镜）。 -#}
+    {%- if not q %}
+    <span class="shelf-badge shelf-breadcrumb-badge">{{ shelf_assets | length }} 支视频 · {{ (shelf_detail.shot_count if shelf_detail else 0) | num }} 镜</span>
+    {%- endif %}
+  </nav>
+
+  {#- 拉片报告：博主专柜内的镜头语法指纹。
+      纯统计、零新算力；数据源与「节奏维度为什么不用打标字段」的判死口径，
+      一律写在 panel/fingerprint.py 顶部注释里。 -#}
+  {%- if fp -%}
+  <details class="fp" data-fp open>
+    <summary class="fp-head">
+      <span class="fp-head-icon" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l3-4 3 3 4-6"/></svg>
+      </span>
+      <span class="fp-head-title">拉片报告</span>
+      <span class="fp-head-meta">{{ fp.n_shots | num }} 镜 · {{ "%.1f" | format(fp.footage_min) }} 分钟素材</span>
+      <span class="fp-head-tag">节奏 / 语法 / 调色</span>
+      <span class="fp-head-chev" aria-hidden="true">▾</span>
+    </summary>
+
+    <div class="fp-body">
+      <p class="fp-verdict">
+        <span class="fp-verdict-k">一句话</span>
+        <span class="fp-verdict-t">{{ fp.conclusion }}</span>
+      </p>
+
+      <div class="fp-grid">
+        <section class="fp-card" aria-label="节奏">
+          <h3 class="fp-card-h">节奏</h3>
+          <div class="fp-kpis">
+            <div class="fp-kpi"><b>{{ "%.1f" | format(fp.cuts_per_min) }}</b><span>切 / 分</span></div>
+            <div class="fp-kpi"><b>{{ "%.2f" | format(fp.avg_dur) }}</b><span>平均镜长 s</span></div>
+            <div class="fp-kpi"><b>{{ "%.2f" | format(fp.var_dur) }}</b><span>镜长方差 s²</span></div>
+            <div class="fp-kpi"><b>{{ "%.1f" | format(fp.long_ratio) }}%</b><span>长镜 &gt;8s</span></div>
+          </div>
+          <div class="fp-stack" role="img" aria-label="时长分布：{% for d in fp.duration %}{{ d.label }} {{ '%.1f' | format(d.pct) }}%{% if not loop.last %}，{% endif %}{% endfor %}">
+            {%- for d in fp.duration %}
+            <i class="fp-stack-{{ loop.index }}" style="width:{{ d.pct }}%"></i>
+            {%- endfor %}
+          </div>
+          <ul class="fp-legend">
+            {%- for d in fp.duration %}
+            <li><span class="fp-dot fp-stack-{{ loop.index }}"></span>{{ d.label }}<em>{{ "%.1f" | format(d.pct) }}%</em></li>
+            {%- endfor %}
+          </ul>
+          <h4 class="fp-sub-h">运动强度<span class="fp-cov">覆盖 {{ "%.1f" | format(fp.motion.coverage_pct) }}%</span></h4>
+          <ul class="fp-rows">
+            {%- for m in fp.motion.rows %}
+            <li class="fp-row{% if loop.first %} on{% endif %}"><span class="fp-row-k">{{ m.label }}</span><span class="fp-bar"><i style="width:{{ m.pct }}%"></i></span><span class="fp-row-v">{{ "%.1f" | format(m.pct) }}%</span></li>
+            {%- endfor %}
+          </ul>
+        </section>
+
+        <section class="fp-card" aria-label="语法">
+          <h3 class="fp-card-h">语法</h3>
+          {%- for dim in ['shot_scale', 'camera', 'mood_primary'] %}
+          {%- set g = fp.grammar[dim] %}
+          <div class="fp-group">
+            <h4 class="fp-sub-h">{{ g.label }}<span class="fp-cov">覆盖 {{ "%.1f" | format(g.coverage_pct) }}%</span></h4>
+            <ul class="fp-rows">
+              {%- for r in g.rows %}
+              <li class="fp-row{% if loop.first %} on{% endif %}"><span class="fp-row-k">{{ r.label }}</span><span class="fp-bar"><i style="width:{{ r.pct }}%"></i></span><span class="fp-row-v">{{ "%.1f" | format(r.pct) }}%</span></li>
+              {%- endfor %}
+            </ul>
+          </div>
+          {%- endfor %}
+        </section>
+
+        <section class="fp-card" aria-label="调色">
+          <h3 class="fp-card-h">调色<span class="fp-cov">冷暖：{{ fp.tone.label }}</span></h3>
+          <ul class="fp-swatches">
+            {%- for s in fp.palette.swatches %}
+            <li class="fp-swatch" data-hex="{{ s.hex }}" title="{{ s.hex }} · 占 {{ '%.1f' | format(s.pct) }}% 的镜头">
+              <span class="fp-swatch-chip" style="background:{{ s.hex }}"></span>
+              <span class="fp-swatch-hex">{{ s.hex }}</span>
+              <span class="fp-swatch-pct">{{ "%.1f" | format(s.pct) }}%</span>
+            </li>
+            {%- endfor %}
+          </ul>
+          <div class="fp-stack" role="img" aria-label="冷暖分布：暖 {{ '%.1f' | format(fp.tone.warm_pct) }}%，冷 {{ '%.1f' | format(fp.tone.cool_pct) }}%，中性 {{ '%.1f' | format(fp.tone.neutral_pct) }}%">
+            <i class="fp-tone-warm" style="width:{{ fp.tone.warm_pct }}%"></i>
+            <i class="fp-tone-cool" style="width:{{ fp.tone.cool_pct }}%"></i>
+            <i class="fp-tone-neutral" style="width:{{ fp.tone.neutral_pct }}%"></i>
+          </div>
+          <ul class="fp-legend">
+            <li><span class="fp-dot fp-tone-warm"></span>暖<em>{{ "%.1f" | format(fp.tone.warm_pct) }}%</em></li>
+            <li><span class="fp-dot fp-tone-cool"></span>冷<em>{{ "%.1f" | format(fp.tone.cool_pct) }}%</em></li>
+            <li><span class="fp-dot fp-tone-neutral"></span>中性<em>{{ "%.1f" | format(fp.tone.neutral_pct) }}%</em></li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="fp-foot">
+        <p class="fp-note">数据源：shots 现成字段统计（dur_sec / f_shot_scale / f_camera / f_mood_primary / motion_band / dominant_hex），零新算力。节奏由切点密度 / 镜长方差 / 运动量分布得出。</p>
+        <div class="fp-actions">
+          <button class="fp-btn" type="button" data-fp-png disabled>导出 PNG</button>
+          <a class="fp-btn" data-fp-md href="/api/author/fingerprint.md?key={{ shelf | urlencode }}" download>导出 MD</a>
+        </div>
+      </div>
+    </div>
+  </details>
+  <script type="application/json" id="fp-data">{{ fp | tojson }}</script>
+  {%- endif -%}
+
+  {% if not shelf_assets %}
+  <div class="empty" role="status">
+    {%- if q %}
+    <h2 class="empty-title">没有匹配 &quot;{{ q }}&quot; 的视频</h2>
+    <p class="empty-text">这个专柜里没有命中该关键词的整片资产。</p>
+    <div class="empty-actions" style="margin-top:16px;">
+      {#- 下钻层清 q 但保留 shelf：href 就是当前路径去掉 q（其余筛选原样）。 -#}
+      <a class="btn" href="{{ _qless_href }}" id="empty-clear-btn">清空搜索词</a>
+    </div>
+    {%- else %}
+    <h2 class="empty-title">这个专柜还没有整片资产</h2>
+    <p class="empty-text">换一个专柜，或到镜头页按标签检索。</p>
+    <a class="btn" href="/assets/{{ view }}">返回书架</a>
+    {%- endif %}
+  </div>
+  {% else %}
+  {%- if q %}
+  <div class="result-head bookshelf-head">
+    <div class="result-head-info">
+      <span>匹配 &quot;{{ q }}&quot; · {{ shelf_assets | length }} 支视频</span>
+    </div>
+  </div>
+  {%- endif %}
+  <div class="assets shelf-assets" role="region" aria-label="{{ shelf_detail.label if shelf_detail else shelf }} 视频书架">
+    {% for a in shelf_assets %}
+    {{ asset_card(a, "/videos/" ~ a.id, "进入拉片工作台") }}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {%- else -%}
+  {#- 书架专柜展示 -#}
+  {% include "_bookshelf.html" %}
+  {%- if pages is defined and pages > 1 -%}
+  {% include "_pager.html" %}
+  {%- endif -%}
+  {%- endif -%}
+{%- else -%}
+  {% if not assets %}
+  <div class="empty" role="status">
+    {%- if q %}
+    <h2 class="empty-title">没有匹配 &quot;{{ q }}&quot; 的视频</h2>
+    <p class="empty-text">换个关键词，或清空搜索词看全部资产。</p>
+    <div class="empty-actions" style="margin-top:16px;">
+      <a class="btn" href="{{ _qless_href }}" id="empty-clear-btn">清空搜索词</a>
+    </div>
+    {%- elif view == 'mine' %}
+    <h2 class="empty-title">还没有本人原片</h2>
+    <p class="empty-text">从右上角「导入素材」把本地长拍导进来</p>
+    <a class="btn" href="/assets/mine">清除全部筛选</a>
+    {%- else %}
+    <h2 class="empty-title">没有符合条件的资产</h2>
+    <p class="empty-text">放宽或清除筛选条件。</p>
+    <a class="btn" href="/assets/all">清除全部筛选</a>
+    {%- endif %}
+  </div>
+  {% else %}
+  {%- if q %}
+  {#- 命中支数：`total` 是后端过滤后的真实总数（由 assets_view 透传）。
+      保留 `is not none` 兜底：老实例/未传值时退到精确可得的页内数 ——
+      单页时 assets|length 就是命中总数；多页时报「本页 N 支 · 第 p/P 页」，
+      绝不拿 pages*PAGE_SIZE 推算一个假总数（卡 t_637d31e6 第 6 条：禁编数字）。 -#}
+  <div class="result-head bookshelf-head">
+    <div class="result-head-info">
+      <span>匹配 &quot;{{ q }}&quot; · {% if total is defined and total is not none %}{{ total }} 支视频{% elif pages is defined and pages > 1 %}本页 {{ assets | length }} 支 · 第 {{ page }} / {{ pages }} 页{% else %}{{ assets | length }} 支视频{% endif %}</span>
+    </div>
+  </div>
+  {%- endif %}
+  <div class="assets" role="region" aria-label="资产精装画册陈列">
+  {% for a in assets %}
+  {{ asset_card(a, "/videos/" ~ a.id, "进入影视拉片工作台") }}
+  {% endfor %}
+  </div>
+  {%- if pages is defined and pages > 1 -%}
+  {% include "_pager.html" %}
+  {%- endif -%}
+  {% endif %}
+{%- endif -%}
+
+{#- ---------- 拉片报告面板（博主专柜内） ----------
+    设计语言：细描边 + 克制配色，纯 div/SVG，零图表库依赖。
+    色块一律渲染 DB 里真实的 dominant_hex，禁止假色卡。 -#}
+<style>
+.fp{margin:0 0 16px;border:1px solid var(--line);border-radius:var(--r-panel);background:var(--surface);overflow:hidden}
+.fp-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 15px;cursor:pointer;list-style:none;background:var(--surface-2);transition:background .18s var(--ease-folia)}
+.fp-head::-webkit-details-marker{display:none}
+.fp-head:hover{background:color-mix(in oklab,var(--surface-2) 82%,var(--band-strong))}
+.fp[open]>.fp-head{border-bottom:1px solid var(--line)}
+.fp-head-icon{display:inline-flex;color:var(--band-strong)}
+.fp-head-title{font-size:var(--fs-md);font-weight:600;color:var(--fg);letter-spacing:.01em}
+.fp-head-meta{font-family:var(--font-mono);font-size:var(--fs-micro);color:var(--fg-dim);letter-spacing:-.01em}
+.fp-head-tag{font-size:var(--fs-micro);color:var(--fg-faint);letter-spacing:.06em}
+.fp-head-chev{margin-left:auto;color:var(--fg-faint);display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;line-height:16px;font-size:11px;overflow:hidden}
+.fp[open] .fp-head-chev{transform:rotate(180deg);transition:transform .22s var(--ease-spring)}
+.fp-body{padding:14px 15px 12px}
+.fp-verdict{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:9px 12px;
+  border:1px solid color-mix(in oklab,var(--band-strong) 32%,transparent);border-radius:var(--r-chip);
+  background:color-mix(in oklab,var(--band-strong) 8%,var(--surface))}
+.fp-verdict-k{flex:none;font-size:var(--fs-micro);font-weight:600;letter-spacing:.08em;color:var(--band-strong)}
+.fp-verdict-t{flex:1 1 240px;min-width:0;font-size:var(--fs-body);line-height:1.55;color:var(--fg)}
+.fp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fp-card{min-width:0;padding:11px 13px 12px;border:1px solid var(--line);border-radius:var(--r-panel);background:var(--surface-2)}
+.fp-card-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 9px;font-size:var(--fs-sm);font-weight:600;color:var(--fg)}
+.fp-sub-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:12px 0 6px;font-size:var(--fs-micro);font-weight:600;letter-spacing:.04em;color:var(--fg-dim)}
+.fp-cov{font-family:var(--font-mono);font-size:var(--fs-micro);font-weight:400;letter-spacing:-.01em;color:var(--fg-faint)}
+.fp-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:11px}
+.fp-kpi{min-width:0;padding:6px 9px;border:1px solid var(--line);border-radius:var(--r-chip);background:var(--surface)}
+.fp-kpi b{display:block;font-family:var(--font-mono);font-size:17px;font-weight:600;line-height:1.15;letter-spacing:-.02em;color:var(--fg)}
+.fp-kpi span{display:block;margin-top:2px;font-size:var(--fs-micro);letter-spacing:.02em;color:var(--fg-faint)}
+.fp-stack{display:flex;height:8px;border-radius:3px;overflow:hidden;background:var(--surface);
+  box-shadow:inset 0 0 0 1px var(--line)}
+.fp-stack i{display:block;height:100%;flex:none}
+.fp-stack-1{background:color-mix(in oklab,var(--fg) 82%,transparent)}
+.fp-stack-2{background:color-mix(in oklab,var(--fg) 48%,transparent)}
+.fp-stack-3{background:color-mix(in oklab,var(--fg) 24%,transparent)}
+.fp-tone-warm{background:var(--band-strong)}
+.fp-tone-cool{background:var(--band-subtle)}
+.fp-tone-neutral{background:var(--band-still)}
+.fp-legend{display:flex;flex-wrap:wrap;gap:5px 13px;margin:7px 0 0;padding:0;list-style:none;
+  font-size:var(--fs-micro);color:var(--fg-dim)}
+.fp-legend li{display:inline-flex;align-items:center;gap:5px}
+.fp-legend em{font-style:normal;font-family:var(--font-mono);color:var(--fg)}
+.fp-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}
+.fp-rows{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.fp-row{display:grid;grid-template-columns:auto minmax(20px,1fr) 3.4em;align-items:center;gap:8px;
+  font-size:var(--fs-meta);color:var(--fg-dim)}
+.fp-row-k{white-space:nowrap}
+.fp-row-v{font-family:var(--font-mono);font-size:var(--fs-micro);color:var(--fg);text-align:right;white-space:nowrap}
+.fp-bar{display:block;height:5px;border-radius:3px;overflow:hidden;background:var(--surface);
+  box-shadow:inset 0 0 0 1px var(--line)}
+.fp-bar i{display:block;height:100%;border-radius:3px;background:var(--fg-faint)}
+.fp-row.on .fp-row-k{color:var(--fg);font-weight:600}
+.fp-row.on .fp-bar i{background:var(--band-strong)}
+.fp-swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 11px;padding:0;list-style:none}
+.fp-swatch{min-width:0;display:flex;flex-direction:column;gap:3px}
+.fp-swatch-chip{display:block;height:32px;border-radius:var(--r-chip);
+  box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--fg) 16%,transparent)}
+.fp-swatch-hex{font-family:var(--font-mono);font-size:10px;letter-spacing:-.01em;color:var(--fg-dim);white-space:nowrap}
+.fp-swatch-pct{font-family:var(--font-mono);font-size:var(--fs-micro);font-weight:600;color:var(--fg)}
+.fp-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:13px;padding-top:11px;border-top:1px solid var(--line)}
+.fp-note{flex:1 1 300px;min-width:0;margin:0;font-size:var(--fs-micro);line-height:1.55;color:var(--fg-faint)}
+.fp-actions{display:flex;gap:8px;flex:none}
+.fp-btn{appearance:none;font:inherit;font-size:var(--fs-meta);padding:6px 12px;cursor:pointer;text-decoration:none;
+  border:1px solid var(--line-strong);border-radius:var(--r-chip);background:var(--surface);color:var(--fg);
+  transition:border-color .16s var(--ease-folia),color .16s var(--ease-folia)}
+.fp-btn:hover:not(:disabled){border-color:var(--band-strong);color:var(--band-strong)}
+.fp-btn:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:1100px){
+  .fp-grid{grid-template-columns:minmax(0,1fr)}
+  .fp-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .fp-swatches{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .fp-head{padding:10px 12px;gap:6px}
+  .fp-head-tag{display:none}
+  .fp-body{padding:12px}
+  .fp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fp-swatches{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .fp-row{grid-template-columns:auto minmax(16px,1fr) 3.1em;gap:6px}
+  .fp-note{flex:1 1 100%}
+  .fp-actions{width:100%}
+  .fp-btn{flex:1 1 0;text-align:center}
+}
+@media (prefers-reduced-motion:reduce){
+  .fp-head,.fp-head-chev,.fp-btn{transition:none}
+}
+</style>
+{% endblock %}
+
+{% block page_scripts %}
+<!-- fingerprint.js：拉片报告导出（PNG 1200×630 canvas / MD 走服务端下载）。
+     不在 app.py 的 asset_v 白名单里，改了必须手动 bump ?v=。 -->
+<script src="/static/fingerprint.js?v=2" defer></script>
+<!-- assets-search.js：画册搜索条的焦点回填 / IME 组字守卫。
+     同样不在 asset_v 白名单，改了手动 bump ?v=。 -->
+<script src="/static/assets-search.js?v=1" defer></script>
+{% endblock %}

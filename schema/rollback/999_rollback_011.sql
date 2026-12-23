@@ -1,0 +1,4 @@
+BEGIN;
+ALTER TABLE assets DROP COLUMN IF EXISTS transcript_srt;
+ALTER TABLE shots DROP COLUMN IF EXISTS merge_history;
+COMMIT;

@@ -1,0 +1,21 @@
+-- ============================================================================
+-- 031b_search_ngram_index_build.sql — 索引本体（卡 t_18406740）
+--
+-- ⚠ 本文件**只有一条语句**，这是刻意的：
+--   `CREATE INDEX CONCURRENTLY` 不能在事务块里跑，而 migrate.py 是「整文件一次 execute」，
+--   多语句会被包进同一个隐式事务 → `ActiveSqlTransaction`（本机实测，见
+--   var/evidence/t_syn_ngram/probe_ddl_semantics.out 的 A 项）。单语句 = isTopLevel，放行（B 项）。
+--
+-- ⚠ 函数必须先存在（schema/031），否则表达式校验失败。
+-- ⚠ 构建期间只拿 SHARE UPDATE EXCLUSIVE，生产写入（tagger）不受影响 —— 实测证据见
+--   var/evidence/t_syn_ngram/index_build_during_writes.txt。
+--
+-- 幂等：IF NOT EXISTS（无效残留由 031 的 DO 块先清掉，否则这里会跳过）。
+-- 回滚：schema/rollback/031_search_ngram_index.sql
+--
+-- ⚠ 本文件刻意**不写** `COMMENT ON INDEX`：那会变成第二条语句，把 CONCURRENTLY 重新
+--   拖进隐式事务。索引说明放在这里和 031 的文件头里（`\d+ idx_shots_ngram_search_v1`
+--   看不到 comment，是这条约束的代价，不是遗漏）。
+-- ============================================================================
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_shots_ngram_search_v1
+    ON shots USING gin (insp_ngram_tsv(f_search_text));

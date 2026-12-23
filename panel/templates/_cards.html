@@ -1,0 +1,227 @@
+{#- 画幅墙（§5.4 / §5.5）。items_only=true 时只输出 <article>（无限滚动追加用）；
+    否则输出结果头 + #wall + 画幅；total 为 0 时空状态也在本片段里（无刷新筛选路径同样能看到）。 -#}
+{%- macro frame(s) -%}
+<article class="frame" data-shot="{{ s.shot_id }}" data-asset="{{ s.asset_id }}"
+         data-idx="{{ s.idx }}" data-tc="{{ s.tc_range }}" data-file="{{ s.asset_name }}"
+         data-band="{{ s.motion_band or '' }}" data-band-label="{{ s.band_label }}"
+         data-scale="{{ s.shot_scale or '' }}" data-scale-label="{{ s.scale_label }}"
+         data-motion="{{ s.motion_value if s.motion_value is not none else '' }}"
+         data-thumb="{{ s.thumb_url }}" data-key="{{ s.keyframe_url }}"
+         {# palette 列：字段没就绪时渲染成空串，对比板/色相 chip 自动降级（不硬编） #}
+         data-camera-label="{{ s.camera_label or '' }}" data-hue-bucket="{{ s.hue_bucket or '' }}"
+         data-key-hex="{{ s.key_hex or '' }}" data-dominant-hex="{{ s.dominant_hex or '' }}"
+         data-frame-desc="{{ s.frame_desc or '' }}" data-subject="{{ s.subject or '' }}"
+         data-mood="{{ s.mood or '' }}" data-color-tone="{{ s.color_tone or '' }}"
+         data-onscreen-text="{{ s.onscreen_text or '' }}" data-rhythm-label="{{ s.rhythm_label or '' }}"
+         {%- if not s.rhythm and s.band_label %} data-band-label="{{ s.band_label }}"{% endif -%}
+         data-rhythm-note="{{ s.rhythm_note or '' }}" data-local-abs="{{ s.local_abs or '' }}"
+         data-keyframe-abs="{{ s.keyframe_abs or '' }}"
+         data-description="{{ s.description or s.frame_desc or '' }}"
+         data-subject-class="{{ s.subject_class or '' }}" data-subject-label="{{ s.subject_label or '' }}"
+         data-subject-subclass="{{ s.subject_subclass or '' }}" data-subclass-label="{{ s.subclass_label or '' }}"
+         data-media-type="{{ s.media_type or '' }}" data-media-label="{{ s.media_label or '' }}"
+         data-has-person="{{ s.has_person or '' }}" data-face-count="{{ s.face_count or '' }}"
+         data-usability="{{ s.usability or '' }}"
+         data-is-favorite="{{ 'true' if s.is_favorite else 'false' }}"
+         data-fps="{{ s.fps or '' }}"
+         data-prompt-image="{{ s.prompt_image or '' }}"
+         data-prompt-video="{{ s.prompt_video or '' }}"
+         data-dur="{{ s.dur_sec | dur }}"
+         data-bvid="{{ s.bvid or '' }}"
+         data-source="{{ s.source or '' }}"
+         data-owned="{{ '1' if view == 'mine' else '0' }}">
+  <div class="frame-thumb-box">
+    <button class="frame-hit" type="button" aria-label="放大查看 {{ s.asset_name }} {{ s.tc_range }}">
+      <img class="frame-img{{ ' is-quarantined' if s.quality_status == 'rejected' }}"
+           src="{{ s.thumb_url }}"
+           srcset="{{ s.thumb_url }} 160w, {{ s.keyframe_url }} 1280w"
+           sizes="(max-width:560px) 46vw,(max-width:900px) 30vw,280px"
+           width="320" height="180" loading="lazy" decoding="async"
+           alt="{{ s.asset_name }} 第 {{ s.idx }} 镜">
+      <span class="frame-dur">{{ s.dur_sec | dur }}</span>
+      <span class="frame-edge b-{{ s.motion_band or 'unverified' }}"></span>
+      {%- if s.quality_status == 'rejected' -%}
+      <div class="frame-quarantine-overlay" data-testid="frame-quarantine-overlay">
+        <span class="frame-quarantine-badge">已隔离：商业内容</span>
+      </div>
+      {%- endif -%}
+      <div class="frame-scrub-bar" aria-hidden="true"><span class="frame-scrub-progress"></span></div>
+      <span class="frame-scrub-hud" aria-hidden="true">00:00.000</span>
+    </button>
+    <div class="frame-actions" aria-label="镜头快捷操作">
+      <button class="frame-cmp-btn" type="button" data-cmp-toggle="{{ s.shot_id }}" aria-pressed="false" aria-label="加入对比板" title="加入对比板（可选 2–9 帧并排）">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M12 3v18"></path></svg>
+      </button>
+      <button class="frame-fav-btn{{ ' is-fav' if s.is_favorite }}" type="button" data-shot-fav="{{ s.shot_id }}" aria-label="{{ '取消收藏' if s.is_favorite else '加入收藏' }}" title="{{ '取消收藏' if s.is_favorite else '加入收藏 (快捷键 S)' }}">
+        <svg class="star-icon" width="16" height="16" viewBox="0 0 24 24" fill="{{ '#f59e0b' if s.is_favorite else 'none' }}" stroke="{{ '#f59e0b' if s.is_favorite else 'currentColor' }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+      </button>
+      <button class="frame-del-btn" type="button" data-shot-del="{{ s.shot_id }}" data-asset-id="{{ s.asset_id }}" data-idx="{{ s.idx }}" aria-label="删除镜头" title="删除镜头">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+      </button>
+    </div>
+  </div>
+  <div class="frame-meta">
+    <div class="tc-row">
+      <button class="tc" type="button" data-copy="{{ s.tc_range }}" title="点击复制时间码">{{ s.tc_range }}</button>
+      {% if s.local_abs %}
+      <button class="tc-copy-src" type="button" data-copy="{{ s.local_abs }}  {{ s.tc_range }}" title="点击复制源视频路径 + 时间码：{{ s.local_abs }}  {{ s.tc_range }}">复制引用</button>
+      {% endif %}
+    </div>
+    <a class="frame-file" href="/videos/{{ s.asset_id }}" title="{{ s.asset_name }}">{{ s.asset_name | hl(q) }}</a>
+    {% if s.description or s.frame_desc %}
+    <span class="frame-desc-snippet" title="{{ s.description or s.frame_desc }}">{{ (s.description or s.frame_desc) | hl(q) }}</span>
+    {% endif %}
+    <span class="frame-tags">
+      {% if s.quality_status == 'rejected' %}<span class="chip chip-quarantine" data-testid="chip-quarantine">已隔离：{{ '商业内容' if (s.reject_code == 'commercial' or s.reject_code == 'sponsor_segment' or not s.reject_code) else s.reject_code }}</span>{% endif %}
+      {% if s.scale_label %}<span class="chip">{{ s.scale_label }}</span>{% endif %}
+      {% if s.subject_label %}<span class="chip chip-sub">{{ s.subject_label }}{% if s.subclass_label %} · {{ s.subclass_label }}{% endif %}</span>{% endif %}
+      {% if s.media_label and s.media_label != '视频片段' %}<span class="chip chip-media">{{ s.media_label }}</span>{% endif %}
+      {% if s.mood %}<span class="chip">{{ s.mood | hl(q) }}</span>{% endif %}
+      {% if s.color_tone %}<span class="chip">{{ s.color_tone }}</span>{% endif %}
+      {% if s.subject and not s.subject_label %}<span class="chip">{{ s.subject | hl(q) }}</span>{% endif %}
+      {% if not s.scale_label and not s.mood and not s.color_tone %}<span class="chip chip-none">待打标</span>{% endif %}
+      {% if s.motion_warning %}<span class="chip chip-warn">运动警告</span>{% endif %}
+    </span>
+  </div>
+</article>
+{%- endmacro -%}
+{%- if items_only -%}
+{%- for s in shots or [] %}
+{{ frame(s) }}
+{%- endfor %}
+{%- else -%}
+  {%- if view != 'all' and view != 'favorite' and view != 'mine' and not shelf -%}
+    {% include "_bookshelf.html" %}
+  {%- else -%}
+    {%- if shelf -%}
+    <nav class="shelf-breadcrumb" aria-label="书架导航">
+      <a class="shelf-back-link" href="/shots/{{ view }}{% if q %}?q={{ q | urlencode }}{% endif %}">
+        <span class="shelf-back-icon" aria-hidden="true">&larr;</span> [返回书架]
+      </a>
+      <span class="shelf-breadcrumb-sep" aria-hidden="true">/</span>
+      <span class="shelf-breadcrumb-trail">
+        书架 / {{ '按种类' if view == 'category' else ('按博主' if view == 'author' else ('按平台' if view == 'platform' else '专柜')) }} / <span class="shelf-breadcrumb-current">{{ shelf_detail.label if shelf_detail else shelf }}</span>
+      </span>
+      <span class="shelf-badge shelf-breadcrumb-badge">{{ total | num }} 个镜头</span>
+    </nav>
+    {%- endif -%}
+    <div class="result-head">
+      {#- 状态量先算出来：后面既要用它们决定渲染，也要用来决定「是否需要状态组」容器 -#}
+      {%- set gate_on = (filters.usable_only if filters is defined and filters.usable_only is defined else false) -%}
+      {%- set shelf_usable = (facets.usable_count if facets and facets.usable_count is defined else none) -%}
+      {%- set shelf_all = (facets.all_count if facets and facets.all_count is defined else none) -%}
+      {%- set hidden_n = (shelf_all - shelf_usable) if (shelf_all and shelf_usable is not none and shelf_all > shelf_usable) else none -%}
+      {%- set show_rejected_on = (true if (filters is defined and filters.show_rejected is defined and filters.show_rejected
+                                          and facets and facets.hide_rejected_url is defined) else false) -%}
+      {%- set has_filter_pill = (gate_on and hidden_n is not none) -%}
+      <div class="result-head-info">
+        {# ── 结果计数 + 耗时────────────────────────────────
+           主信息只留两个必要条件：多少条、多快。耗时降级为弱色小字（带表盘图标），
+           不再与结果数同等重量级地并排堆字。两者同属「计量」，收进一个组。 #}
+        <span class="result-metrics">
+          <span class="result-count">{% if view == 'favorite' %}⭐ 我的收藏 · {% elif view == 'mine' %}我的素材 · {% endif %}<b>{{ total | num }}</b> 个结果</span>
+          {%- if took_ms is defined and took_ms is not none %}
+          <span class="result-took" title="服务端检索耗时">
+            <svg class="ri" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg>{{ took_ms }}ms
+          </span>
+          {%- endif %}
+        </span>
+        {# ── 状态组：过滤徽章（/ ）────────────────────
+           两枚 Pill 曾收进同一个 `.result-status` 组，避免窄屏换行时分组割裂。
+
+           · 检索模式：**结果头不再出模式徽章**（卡 t_1c43edaf）。模式入口只有搜索栏
+             的分段控件（`_filters.html` 的 `[data-testid="search-mode-segment"]`），
+             结果头再摆一枚可点胶囊就是两个开关指向同一状态，用户会以为它们是两件事。
+             这里也不许留「同款但不可点」的徽章凑数 —— 删就是删干净。
+             `search_meta` 仍由 handler 如实计算（自述契约在 API/测试层保留），只是不再
+             渲染进结果头。
+           · 过滤状态：只在「开了可用素材闸门」且「确实滤掉了镜头」时出现，
+             给一枚漏斗 Pill「<N> 镜已滤 + 还原全量」，一键可逆，不写解释性长句；
+             默认档（不滤口播）结果头一个字都不提全库 —— 侧栏分段控件本就自述档位。 #}
+        {%- if has_filter_pill or show_rejected_on %}
+        <span class="result-status">
+        {%- if has_filter_pill %}
+        <span class="result-pill result-pill-filter" data-testid="shelf-gate" data-usable-only="1"
+              title="当前只显示「可用素材」，口播脸与贴片字卡已被滤掉">
+          <svg class="ri" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          <b>{{ hidden_n | num }}</b> 镜已滤
+          <a class="result-pill-action" data-testid="shelf-gate-toggle" href="{{ facets.all_shots_url }}">还原全量</a>
+        </span>
+        {%- endif %}
+        {%- if show_rejected_on %}
+        <span class="result-pill result-pill-rejected" data-testid="show-rejected-pill">
+          <svg class="ri" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          含隔离位
+          <a class="result-pill-action" href="{{ facets.hide_rejected_url }}">隐藏已拒</a>
+        </span>
+        {%- endif %}
+        </span>
+        {%- endif %}
+      </div>
+      <div class="result-head-sort">
+        <label for="sort-select" class="sort-label">排序：</label>
+        <select id="sort-select" name="sort" class="sort-select" aria-label="切换结果排序">
+          <option value="relevance"{{ ' selected' if (sort or 'relevance') == 'relevance' }}>相关度</option>
+          <option value="dur_asc"{{ ' selected' if sort == 'dur_asc' }}>时长升序</option>
+          <option value="dur_desc"{{ ' selected' if sort == 'dur_desc' }}>时长降序</option>
+          <option value="motion_desc"{{ ' selected' if sort == 'motion_desc' }}>运动量降序</option>
+          <option value="newest"{{ ' selected' if sort == 'newest' }}>最新</option>
+        </select>
+      </div>
+    </div>
+    <div class="wall" id="wall" data-total="{{ total }}" data-offset="{{ offset }}"
+         data-qs="{{ query_string }}" data-has-more="{{ 'true' if has_more else 'false' }}">
+    {%- for s in shots or [] %}
+    {{ frame(s) }}
+    {%- endfor %}
+    </div>
+    {%- if not total %}
+    <div class="empty" role="status">
+      {%- if view == 'mine' -%}
+      <h2 class="empty-title">还没有本人原片</h2>
+      <p class="empty-text">从右上角「导入素材」把本地长拍导进来</p>
+      <div class="empty-actions" style="margin-top:16px;">
+        <a class="btn" href="/shots/mine" id="empty-clear-btn">清除全部筛选</a>
+      </div>
+      {%- elif view == 'favorite' -%}
+      <div class="empty-fav-icon" aria-hidden="true">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+      </div>
+      <h2 class="empty-title">暂无收藏镜头</h2>
+      <p class="empty-text">在镜头卡或光箱里点 ⭐ 收藏</p>
+      <div class="empty-actions" style="margin-top:16px;">
+        <a class="btn" href="/shots/all">返回全部镜头浏览</a>
+      </div>
+      {%- elif gate_on and facets and facets.all_shots_url -%}
+      {#- 任务①：若某次筛选在 ON 下为空，要给人话提示 + 一键动作，不许空白页 -#}
+      <div class="empty-gate-icon" aria-hidden="true">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+      </div>
+      <h2 class="empty-title" data-testid="empty-gate-title">当前筛选下未找到「可用素材」</h2>
+      <p class="empty-text" data-testid="empty-gate-text">「只看可用素材」已自动过滤口播脸与贴片字卡。可能是该分类/博主下的镜头都在被过滤范围内。</p>
+      <div class="empty-actions" style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <a class="btn" data-testid="empty-turn-off-gate" href="{{ facets.all_shots_url }}">关闭「只看可用」，看当前筛选的全部结果</a>
+        <a class="btn btn-ghost" href="/shots/{{ view }}" id="empty-clear-btn">清除全部筛选</a>
+      </div>
+      {%- else -%}
+      <h2 class="empty-title">没有匹配的镜头</h2>
+      <p class="empty-text">缩短关键词，或去掉时长与分类限制。</p>
+      <p class="empty-text">热门推荐：</p>
+      <div class="search-suggests" role="group" aria-label="热门搜索建议">
+        <button type="button" class="chip-suggest" data-kw="黑神话">黑神话</button>
+        <button type="button" class="chip-suggest" data-kw="电竞">电竞</button>
+        <button type="button" class="chip-suggest" data-kw="悟空">悟空</button>
+        <button type="button" class="chip-suggest" data-kw="游戏">游戏</button>
+        <button type="button" class="chip-suggest" data-kw="特写">特写</button>
+        <button type="button" class="chip-suggest" data-kw="荒诞">荒诞</button>
+        <button type="button" class="chip-suggest" data-kw="空镜">空镜</button>
+        <button type="button" class="chip-suggest" data-kw="雨">雨</button>
+      </div>
+      <div class="empty-actions" style="margin-top:16px;">
+        <a class="btn" href="/shots/{{ view }}" id="empty-clear-btn">清除全部筛选</a>
+      </div>
+      {%- endif -%}
+    </div>
+    {%- endif %}
+  {%- endif -%}
+{%- endif -%}

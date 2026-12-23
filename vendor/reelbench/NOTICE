@@ -1,0 +1,61 @@
+reelbench-skills — vendored subset, ported to Python
+=====================================================
+
+本目录包含从 reelbench-skills 移植（port）过来的**算法与受控词表**。
+我们不是把这个上游项目当作依赖装进来，而是把其中被证明有效的算术与词表
+用本仓自己的代码重写一遍，因此归属清晰：目录里的每一个 .py 都是本仓自研代码，
+但其中的算法思路、枚举取值与判据来自下面这个上游项目。
+
+上游项目
+--------
+名称    reelbench-skills
+地址    https://github.com/eternityspring/reelbench-skills
+许可    Apache License 2.0（见同目录 LICENSE，逐字节复制自上游）
+来源 commit
+        0d2743ade386195caeb6d156da2810cdf6e35a03
+        2026-10-09 17:27:16 +0800
+        "Make English the default README; add the ReelBench workspace banner"
+移植日期 2026-10-19
+
+移植了什么
+----------
+| 本仓文件            | 上游来源                                       | 内容 |
+| ------------------- | ---------------------------------------------- | ---- |
+| taxonomy.py         | skills/video-shots/scripts/video-shots.mjs     | 景别 8 值 / 类别 11 值 / 运镜 22 值 / 节奏 8 值 / 转场 8 值 + 空话词表 |
+|                     | skills/video-shots/references/taxonomy.md      | 每个值的判据（docstring 里保留判据要点） |
+| motion.py           | 同上（probe / detectCuts / motionTrack / medianMotion） | ffprobe 探测、ffmpeg 场景检测、逐帧差分曲线、区间中位数 |
+| gates.py            | 同上（validate 的 motion 门与类别证据门、rhythm 三条提示） | 运镜实测对账、枚举校验、节奏曲线提示 |
+
+没移植什么（刻意不要）
+----------------------
+* `report.js` / `report.css` / 整套 HTML 报告生成器 —— 我们要自己的入库管线，
+  不需要一份独立的单页报告。
+* `video-sync`（Chrome 依赖，需求不匹配）—— 见 aniya 评估卡 t_180c30a4。
+* `selftest.mjs` —— 上游自测断言与我们 tests/ 的契约不同，不搬。
+* 任何 `SKILL.md` 原样文件 —— 机队技能库只放自研技能，外来 SKILL.md 会污染
+  「谁写的」这条线。
+
+与原版的差异（都是本地实测后改的，不是口味问题）
+------------------------------------------------
+1. **JS → Python**：本仓是 Python 管线（psycopg + PySceneDetect），零 npm 依赖这条
+   红线保留：只用标准库 + 系统 ffmpeg/ffprobe。
+2. **阈值不再用上游的 1.5 / 12**：上游阈值与采样率强耦合（同一支片 hz=10 与 hz=5
+   的中位数比值 0.40–0.56），照抄等于把标尺换成别人的。本仓阈值放在
+   `config/motion_thresholds.json`，由 `scripts/calibrate_motion.py` 在真实语料上
+   标定，文件里记录了标定语料与分位数。
+3. **新增 `unverified` 档**：短于 `min_shot_seconds` 的镜头采样点太少，中位数不稳
+   （实测同一镜 hz=10 得 15.15、hz=5 得 1.5），这类镜头给值但**不参与运镜门**，
+   也不许被当成 `static`。
+4. **运动曲线按时间戳取值**：上游按 `ceil(t*hz)` 取下标，ffmpeg 的 fps 滤镜会让
+   第 0 个采样点落在 1/hz 秒，索引与时间有半拍偏差。本仓记录每个采样点的
+   pts_time，按时间窗口取中位数。
+5. **运镜门只拦一个方向**（与上游一致，但写死在这里防止后来者「顺手补全」）：
+   `strong` 声称 + 实测接近 0 → 拦；`still` 声称 + 实测偏高 → 只提示。
+   反方向不可拦：固定机位前面有人跳舞，帧间差一样会爆（实测 2.7 照样过门，
+   机位固定 + 主体横移是帧差的固有盲区）。
+
+版权
+----
+上游版权归 reelbench-skills 的作者所有，Apache-2.0 要求保留 LICENSE 与归属声明；
+本目录 LICENSE 为上游逐字节副本（sha256 b1d2870f1a00e4d7f56576e5f0870cba109e041f8af66866cf5b499478e654e7）。
+本目录 .py 文件的版权归 inspiration-hub 所有，各文件头部写明移植来源与改动点。

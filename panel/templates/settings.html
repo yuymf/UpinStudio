@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{#- 设置页（建页、加语义/算力/向量/诊断、重排信息层级）
+
+    t_5a826590 的判据来自主人原话：「很乱 没有重点 … 用布局说话不要搞很多 slops」。
+    这一版只做**结构**，不靠文案补：
+
+    1. 顶部「一句话健康结论」(#sys-health)：全页第一眼回答「要不要管」，异常可直接跳到对应分区。
+       结论由 JS 从同一份接口数据算（算力来源可用性 / 接口失败 / 磁盘水位 / 语义接线），
+       **不许**为了好看把真实错误藏起来。
+    2. 三个分区，每区一个 h2（`sys-section-title`）：AI 能力 / 数据与流水线 / 系统信息。
+       卡片标题降为 h3 —— 全页 h2 恰好 3 个，可被断言。
+    3. `/api/...` 技术路径**整块移出主视图**：主视图 DOM 里一个 `.sys-card-hint` 都没有，
+       接口清单收进底部「开发者诊断」折叠区（默认收起）。
+    4. 诊断（diag）与危险区（danger）沉到页面底部并折叠；向量水位是开发者指标，同样折叠。
+    5. 版本与存储合并成一张卡 —— 它们本来就是同一个 `/api/system/info` 一次请求的两半。
+
+    硬规则（沿用）：接口没有的字段整行不渲染；null 字段显示「未提供」灰字且不参与计算；
+    语义检索接线前不许写「语义模式已生效」。 -#}
+{% block title %}UpinStudio · 设置{% endblock %}
+{% block page_id %}settings{% endblock %}
+{% block page_scripts %}<script src="/static/system-pages.js?v={{ page_v }}" defer></script>
+<script src="/static/detector-picker.js?v=5" defer></script>{% endblock %}
+
+{% block content %}
+<div class="sys" data-sys-page="settings">
+  {#- 页头与健康结论条合成一个视觉块：小标 + 标题只占 32px（要页面变短）。 -#}
+  <div class="sys-head">
+    <div class="sys-title-row">
+      <h1 class="sys-title">设置</h1>
+      <span class="sys-eyebrow">Settings · 本机状态</span>
+    </div>
+  </div>
+
+  {#- ① 一句话健康结论：全页最显眼的位置。-  #}
+  <div class="sys-health" id="sys-health" data-state="loading" role="status" aria-live="polite">
+    <span class="sys-health-icon" id="sys-health-icon" aria-hidden="true"></span>
+    <div class="sys-health-main">
+      <p class="sys-health-title" id="sys-health-title">正在检查系统状态…</p>
+      <p class="sys-health-detail" id="sys-health-detail">读取接口中</p>
+    </div>
+    <a class="sys-health-jump" id="sys-health-jump" href="#sys-section-ai" hidden>查看异常</a>
+  </div>
+
+  <div class="sys-notices" id="sys-notices" aria-live="polite"></div>
+
+  {#- ② AI 能力：语义检索 + 算力来源 + 能力矩阵（一个概念的三面）。 -#}
+  <section class="sys-section" id="sys-section-ai" aria-labelledby="sys-sec-ai">
+    <div class="sys-section-head">
+      <h2 class="sys-section-title" id="sys-sec-ai">AI 能力</h2>
+      <span class="sys-section-note">语义检索、算力来源与可用能力</span>
+    </div>
+
+    <div class="sys-grid">
+      {#- 语义检索与算力来源是**一个概念的两半**（向量化能力 + 它跑在哪）：并排放两张窄卡，
+          而不是两张各占整行的大卡 —— 平铺会白吃 260px 高度（t_5a826590）。 -#}
+      <div class="sys-pair">
+        <section class="sys-card" data-card="semantic" aria-labelledby="set-semantic-title">
+          <header class="sys-card-head">
+            <h3 class="sys-card-title" id="set-semantic-title">语义检索</h3>
+            <span class="sys-card-state" data-card-state="semantic"></span>
+          </header>
+          <div class="sys-card-body" data-slot="semantic">
+            <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+            <span class="sr-only">正在读取语义检索设置…</span>
+          </div>
+        </section>
+
+        <section class="sys-card" data-card="provider" aria-labelledby="set-provider-title">
+          <header class="sys-card-head">
+            <h3 class="sys-card-title" id="set-provider-title">算力来源</h3>
+            <span class="sys-card-state" data-card-state="provider"></span>
+          </header>
+          <div class="sys-card-body" data-slot="provider">
+            <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+            <span class="sr-only">正在读取算力来源…</span>
+          </div>
+        </section>
+      </div>
+
+      <section class="sys-card sys-card--wide" data-card="caps" aria-labelledby="set-caps-title">
+        <header class="sys-card-head">
+          <h3 class="sys-card-title" id="set-caps-title">能力矩阵</h3>
+          <span class="sys-card-state" data-card-state="caps"></span>
+        </header>
+        {#- 11 项能力用**一行胶囊**表达：名称中文化 + 状态点，不再铺 12 个带长描述的格子
+            （t_5a826590 判据：用布局说话，主视图每卡 3 行内）。逐项描述收进 title 提示。 -#}
+        <div class="sys-card-body" data-slot="caps">
+          <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+          <span class="sr-only">正在读取能力…</span>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  {#- ③ 数据与流水线：规模 + 处理链；向量水位是开发者指标，收进折叠。 -#}
+  <section class="sys-section" id="sys-section-data" aria-labelledby="sys-sec-data">
+    <div class="sys-section-head">
+      <h2 class="sys-section-title" id="sys-sec-data">数据与流水线</h2>
+      <span class="sys-section-note">素材规模、处理进度与向量水位</span>
+    </div>
+
+    <div class="sys-grid">
+      {#- 拆镜检测器：宽卡置顶，因为它是这一区唯一的**输入**——
+          下面的规模/处理链都是观测面，只有这一块要用户做决定。
+          档位元信息不写死在这里：可用性随 GPU 占用实时变，全部由
+          `/api/detectors` 下发，JS 见 `panel/static/detector-picker.js`。 -#}
+      <section class="sys-card sys-card--wide" data-card="detector" aria-labelledby="set-detector-title">
+        <header class="sys-card-head">
+          <h3 class="sys-card-title" id="set-detector-title">拆镜检测器</h3>
+          <span class="sys-card-state" data-card-state="detector"></span>
+        </header>
+        <div class="sys-card-body" data-slot="detector">
+          <p class="det-lede">全局默认：之后导入与重拆的素材都按它切镜。</p>
+          <div class="det-grid" data-detector-picker data-endpoint="/api/detectors"
+               role="radiogroup" aria-label="拆镜检测器档位" aria-busy="true">
+            {%- for _ in range(6) -%}
+            <div class="det-tile det-tile--skeleton" aria-hidden="true">
+              <span class="det-sk det-sk--name"></span>
+              <span class="det-sk det-sk--line"></span>
+              <span class="det-sk det-sk--caps"></span>
+            </div>
+            {%- endfor -%}
+          </div>
+          <p class="det-foot" data-detector-foot hidden></p>
+        </div>
+      </section>
+
+      <section class="sys-card" data-card="data" aria-labelledby="set-data-title">
+        <header class="sys-card-head">
+          <h3 class="sys-card-title" id="set-data-title">数据规模</h3>
+          <span class="sys-card-state" data-card-state="data"></span>
+        </header>
+        <div class="sys-card-body" data-slot="data">
+          <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+          <span class="sr-only">正在读取数据规模…</span>
+        </div>
+      </section>
+
+      <section class="sys-card" data-card="pipeline" aria-labelledby="set-pipeline-title">
+        <header class="sys-card-head">
+          <h3 class="sys-card-title" id="set-pipeline-title">处理链</h3>
+          <span class="sys-card-state" data-card-state="pipeline"></span>
+        </header>
+        <div class="sys-card-body" data-slot="pipeline">
+          <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+          <span class="sr-only">正在读取处理链…</span>
+        </div>
+      </section>
+
+      {#- 双向量水位：图像 / 文本两条独立。日常不需要看，折叠起来。 -#}
+      <details class="sys-fold sys-fold--inline" data-fold="vector">
+        <summary class="sys-fold-sum">
+          <span class="sys-fold-title">向量水位</span>
+          <span class="sys-fold-note" data-fold-note="vector">图像 / 文本双水位明细</span>
+        </summary>
+        <div class="sys-fold-body">
+          <div class="sys-card-body" data-slot="vector">
+            <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+            <span class="sr-only">正在读取向量水位…</span>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  {#- ④ 系统信息：版本 + 存储合并成一张卡（同一个 /api/system/info，一次请求）。 -#}
+  <section class="sys-section" id="sys-section-system" aria-labelledby="sys-sec-system">
+    <div class="sys-section-head">
+      <h2 class="sys-section-title" id="sys-sec-system">系统信息</h2>
+      <span class="sys-section-note">版本、运行时与存储</span>
+    </div>
+
+    <div class="sys-grid">
+      <section class="sys-card sys-card--wide" data-card="sysinfo" aria-labelledby="set-sysinfo-title">
+        <header class="sys-card-head">
+          <h3 class="sys-card-title" id="set-sysinfo-title">版本与存储</h3>
+          <span class="sys-card-state" data-card-state="sysinfo"></span>
+        </header>
+        <div class="sys-info-cols">
+          <div class="sys-card-body" data-slot="version">
+            <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+            <span class="sr-only">正在读取版本…</span>
+          </div>
+          <div class="sys-card-body" data-slot="storage">
+            <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+            <span class="sr-only">正在读取存储…</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  {#- ⑤ 底部：开发者诊断（接口清单 + 系统诊断）与危险区，都默认收起。
+      t_95d52c8b 定案：这一块**是**第 4 个分区 —— 它有自己的分区标题、说明、aria-labelledby，
+      视觉上也和上面三个分区标题同级。既然长得一样，就必须进语义大纲，否则屏幕阅读器与键盘
+      导航跳不到它（视觉上数出 4 个分区、语义上只有 3 个 = 两种用户看到两个不同的页面）。
+      因此这里用 h2，全页分区标题 = 4，e2e 断言同步改成 4。 -#}
+  <section class="sys-section sys-section--tail" aria-labelledby="sys-sec-dev">
+    <div class="sys-section-head">
+      <h2 class="sys-section-title" id="sys-sec-dev">开发者与维护</h2>
+      <span class="sys-section-note">排障用，日常不需要展开</span>
+    </div>
+
+    <details class="sys-fold" data-fold="dev" id="sys-dev-fold">
+      <summary class="sys-fold-sum">
+        <span class="sys-fold-title">开发者诊断</span>
+        <span class="sys-fold-note">接口清单与系统诊断</span>
+      </summary>
+      <div class="sys-fold-body">
+        {#- 技术路径全部收在这里：主视图里不再出现任何 /api 徽章。 -#}
+        <ul class="sys-dev-apis" aria-label="本页数据来源接口">
+          <li><code>/api/settings/semantic</code><span>语义检索设置</span></li>
+          <li><code>/api/capabilities</code><span>能力矩阵与语义水位</span></li>
+          <li><code>/api/embedding/test-connection</code><span>算力来源连接测试</span></li>
+          <li><code>/api/system/info</code><span>版本、运行时与存储</span></li>
+          <li><code>/api/stats</code><span>数据规模</span></li>
+          <li><code>/api/tagging/status</code><span>打标处理链</span></li>
+          <li><code>/api/import/queue</code><span>导入队列</span></li>
+          <li><code>/health</code><span>健康检查</span></li>
+          <li><code>/api/pipeline/radar</code><span>流水线汇总</span></li>
+        </ul>
+        <div class="sys-card-body" data-slot="diag">
+          <div class="sys-sk" aria-hidden="true"><div class="sys-sk-line"></div><div class="sys-sk-line"></div><div class="sys-sk-line"></div></div>
+          <span class="sr-only">正在读取系统诊断…</span>
+        </div>
+      </div>
+    </details>
+
+    <details class="sys-fold" data-fold="danger" id="sys-danger-fold" hidden>
+      <summary class="sys-fold-sum">
+        <span class="sys-fold-title">危险区</span>
+        <span class="sys-fold-note">会话与安全凭证</span>
+      </summary>
+      <div class="sys-fold-body">
+        <div class="sys-actions">
+          {#- 这块只在 auth_mode=single-password 时由 JS 显形；未启用鉴权时整条移除
+              （POST /logout 会是 404，摆出来就是假功能）。 -#}
+          <form id="settings-logout" method="post" action="/logout" hidden style="margin:0">
+            <button type="submit" class="sys-btn sys-btn--danger">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+              <span>退出登录</span>
+            </button>
+          </form>
+          <span class="sys-danger-hint" id="settings-danger-hint"></span>
+        </div>
+      </div>
+    </details>
+  </section>
+</div>
+{% endblock %}

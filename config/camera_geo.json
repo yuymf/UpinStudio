@@ -1,0 +1,14 @@
+{
+  "_doc": "camera_geo 几何运镜分类阈值。改这里的值会改变 tags.camera，配合 scripts/bench_camera_geo.py 重跑合成真值回归后再提交。",
+  "width": 320,
+  "sample_frames": 7,
+  "min_move": 0.0015,
+  "zoom_min": 0.0009,
+  "translate_min": 0.0015,
+  "persp_min": 0.0016,
+  "parallax_min": 0.0012,
+  "rot_min": 0.002,
+  "rot_dir_min": 0.75,
+  "jitter_flip": 0.45,
+  "handheld_max": 0.013
+}

@@ -1,0 +1,6 @@
+{#- 轻量分页导航：shots.html 的 <noscript> 兜底，以及资产 view=all 画册分页。 -#}
+<nav class="noscript-pager" aria-label="分页">
+  {% if prev_url %}<a href="{{ prev_url }}" rel="prev">上一页</a>{% endif %}
+  <span>第 {{ page }} / {{ pages }} 页</span>
+  {% if next_url %}<a href="{{ next_url }}" rel="next">下一页</a>{% endif %}
+</nav>

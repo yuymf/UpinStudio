@@ -1,0 +1,189 @@
+# syntax=docker/dockerfile:1
+# ==============================================================================
+# UpinStudio · CPU 版镜像（浏览 + 导入 + CPU-only 处理腿；**不做 AI**）
+#
+# 定位（方案 A）：Lite 自带一条 CPU 处理腿 —— 切镜 / 关键帧 /
+# 缩略图 / 运动量实测（`scripts/scene_worker.py` 的 ffmpeg 兜底链路，
+# 做成零模型依赖）。AI 打标、whisper、bgm、设计逆向一律不在 Lite。
+#
+# 体积纪律：python 侧刻意只有 6 个包，**不装** cv2 / numpy / av / playwright /
+# torch（验收容器里 cv2/numpy/av 全部 absent，处理腿照样跑通，所以这里一个包都不加）。
+# 处理腿只要 ffmpeg/ffprobe 两个**系统二进制**。
+#
+# ffmpeg 用静态构建，不用 apt 的 ffmpeg（本卡实测数字）：
+#   `apt-get install -y --no-install-recommends ffmpeg`（bookworm）实测把
+#   /usr/lib/x86_64-linux-gnu 撑到 **462MB**，容器根目录 597MB —— 大头全是
+#   软件转码用不到的东西：libLLVM-15 111.9MB / libz3 22.2MB / libcodec2 16.1MB /
+#   libmfxhw64 13.9MB / flite 语音包合计 ~25MB / librsvg+libplacebo+libicu ~50MB。
+#   静态构建只要两个文件：ffmpeg 134.9MiB + ffprobe 134.7MiB = **257MiB**。
+#   与 Dockerfile.full 同一来源、同一口径（Full 实测功能完整：抽帧/转码/抽音轨全过）。
+#
+# 非 root：镜像默认 USER 10001:10001。compose 里会用 `user: ${INSP_UID}:${INSP_GID}`
+# 覆盖成宿主机 uid（默认 1000），这样 ./data、./var 这类 bind mount 不需要 chown。
+# ==============================================================================
+
+# 静态 ffmpeg 7.1（含 ffprobe）；与 Dockerfile.full 同一个 tag，别漂移到不同版本
+FROM mwader/static-ffmpeg:7.1 AS ffmpeg
+
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    LANG=C.UTF-8 \
+    PYTHONPATH=/app
+
+# 只装 tzdata（让 TZ=Asia/Shanghai 的本地时间正确）。
+# 刻意不装 postgresql-client（它拖进 perl + libicu ≈70MB）也不装 curl：
+#   等库 → docker/wait_db.py（psycopg 连接轮询，判据比 pg_isready 更强）
+#   健康检查 → docker/healthcheck_panel.py（标准库 urllib）
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tzdata \
+ && rm -rf /var/lib/apt/lists/*
+
+# 静态 ffmpeg / ffprobe（放 /usr/local/bin：PATH 里、非 /usr/bin 不与 apt 冲突）
+COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
+COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
+
+WORKDIR /app
+
+# 依赖层单独一层：改代码不重装包（冷构建 45s 里大头就是这层）
+COPY docker/requirements-lite.txt /app/docker/requirements-lite.txt
+# --no-compile：不生成 .pyc（运行期 PYTHONDONTWRITEBYTECODE=1 也不会补写）
+RUN pip install --no-compile -r /app/docker/requirements-lite.txt
+
+# 代码层：只拷运行时真正要的东西（.dockerignore 挡掉 .venv/var/tests/pgdata）
+COPY panel /app/panel
+COPY schema /app/schema
+COPY docker /app/docker
+# CPU 处理腿的三件套（依赖降到位之后，打包侧负责把它们真的放进镜像）：
+#   scripts/  —— ingest.py / scene_worker.py / batch_worker.py / rhythm_fingerprint.py…
+#   vendor/   —— reelbench/motion.py（运动量实测，scene_worker 顶层 import）
+#   config/   —— motion_thresholds.json（标定阈值；config/local/ 被 .dockerignore 挡掉，
+#                里面的 YouTube cookies 属于本机凭据，绝不进镜像）
+# scripts/ 目录里其余的脚本（grid_tagger_v3/whisper/bgm…）在 Lite 里**跑不起来也不需要**：
+# 没有 cv2/numpy/torch，worker 入口脚本的探针会把它们挡在容器外；多拷 200KB 源码换
+# 「Lite 与 Full 同一份代码、能力位靠探测而不是靠裁剪文件」，值得。
+COPY scripts /app/scripts
+COPY vendor /app/vendor
+COPY config /app/config
+
+# --------------------------------------------------------------------------- #
+# 构建期断言：镜像内必须能 import 那些面板 API 路由依赖的模块。
+# 过去曾出现「镜像比代码旧」导致生产 404（模块不存在），这种漏洞在构建时就
+# 应该爆出来 —— 而不是等用户部署后发现 /api/import/upload 返回 404。
+# --------------------------------------------------------------------------- #
+RUN python -c "import panel.local_import, panel.job_queue, panel.supervisor"
+
+# --------------------------------------------------------------------------- #
+# 构建期自证：CPU 处理腿在**这个镜像里**真能跑，而不只是文件躺着。
+#
+# 为什么不只是 `ffmpeg -version`：那条只证明二进制能起，不证明 scene_worker 的
+# ffmpeg 兜底链路（select scene → OTIO → 关键帧/缩略图）能出活。这里直接调
+# lloyd 的真实函数，跑一支合成的两支场景短片，断言：
+#   1. `panel.local_import._probe_worker_scripts()` 为真 —— 用的是产品自己的探测，
+#      它哪天探测口径变了，这里立刻红（而不是等用户看到 preview_worker=false）
+#   2. 切镜找到 ≥2 个镜头（说明 scene score 真的在动，不是只解析了时长）
+#   3. 关键帧与缩略图**真的落盘**，缩略图长边 160（panel/keyframes.py 唯一口径）
+#   4. Lite 的边界没被破坏：cv2 / numpy / av / torch 必须 import 不到、没有 nvidia-smi
+#      ——「不许塞 GPU/torch/cv2/Qwen」这条写成构建门禁，不靠人守
+# --------------------------------------------------------------------------- #
+RUN INSP_DATA_ROOT=/tmp/buildsmoke/data python - <<'PY'
+import json, os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+def die(msg: str) -> None:
+    sys.exit(f"[build] FATAL {msg}")
+
+# 1) 产品自己的探测：处理腿脚本齐不齐
+from panel.local_import import _probe_worker_scripts
+if not _probe_worker_scripts():
+    die("处理腿脚本不齐（scripts/ingest.py|scene_worker.py|batch_worker.py + vendor/reelbench/motion.py）")
+print("[build] OK 处理腿脚本探测 _probe_worker_scripts()=True", flush=True)
+
+# 2) 二进制在 PATH 里且能跑
+for b in ("ffmpeg", "ffprobe"):
+    v = subprocess.run([b, "-version"], capture_output=True, text=True).stdout.splitlines()[0]
+    print(f"[build] OK {b}: {v}", flush=True)
+
+# 3) 真跑 lloyd 的兜底链路：合成两支场景 → 切镜 → 抽关键帧/缩略图
+sys.path.insert(0, "/app/scripts")
+import scene_worker as SW
+from panel import keyframes as KF
+
+work = Path(tempfile.mkdtemp(prefix="buildsmoke-", dir="/tmp"))
+src = work / "two-scenes.mp4"
+# 两支不同场景直接用一个 concat **滤镜**拼出来（不用 concat demuxer：静态 ffmpeg 的
+# concat demuxer 对绝对路径报「Unsafe file name」，而产品代码里根本没有用到它 ——
+# grep -rn '"concat"\|-f concat' scripts/ panel/ 零命中）
+subprocess.run([
+    "ffmpeg", "-v", "error",
+    "-f", "lavfi", "-i", "smptebars=size=320x240:rate=25:duration=1.2",
+    "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1.2",
+    "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[v]",
+    "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-y", str(src),
+], check=True)
+
+otio, scores, fps = SW.run_detect_ffmpeg(src, work / "scenes")
+clips, fps2 = SW.parse_otio(otio)
+if fps <= 0:
+    die(f"ffprobe 出来的 fps 非法：{fps}")
+if len(clips) < 2:
+    die(f"两支场景的合成片只切出 {len(clips)} 个镜头（ffmpeg scene 兜底腿没在工作？）")
+print(f"[build] OK 切镜：clips={len(clips)} fps={fps:.2f} bounds={clips}", flush=True)
+
+kfs, ths = SW.extract_frames(src, 900001, clips, clips[-1][1], True)
+if not kfs or not all(kfs) or not all(ths):
+    die(f"关键帧/缩略图没全落盘：{json.dumps({'k': kfs, 't': ths})}")
+k0 = Path(kfs[0]); t0 = Path(ths[0])
+kw, kh = KF.jpeg_size(k0); tw, th = KF.jpeg_size(t0)
+if not tw or max(tw, th) != KF.THUMB_LONG_SIDE:
+    die(f"缩略图长边 {max(tw or 0, th or 0)} != 口径 {KF.THUMB_LONG_SIDE}")
+print(f"[build] OK 出图：keyframe {k0.stat().st_size}B {kw}x{kh} / thumb {t0.stat().st_size}B {tw}x{th}", flush=True)
+
+# 4) Lite 边界：重依赖与 GPU 必须在外面
+for mod in ("cv2", "numpy", "av", "torch", "playwright"):
+    try:
+        __import__(mod)
+    except ModuleNotFoundError:
+        pass
+    else:
+        die(f"Lite 镜像不该有 {mod}（那是 Full 的定位）")
+if os.path.exists("/usr/bin/nvidia-smi") or subprocess.run(
+        ["sh", "-c", "command -v nvidia-smi"], capture_output=True).stdout.strip():
+    die("Lite 镜像里探到 nvidia-smi：GPU 依赖混进来了")
+print("[build] OK Lite 边界：cv2/numpy/av/torch/playwright 全部缺席，无 GPU 痕迹", flush=True)
+
+# 自证用的临时片源/图不留进镜像层（跨层 rm 不减体积，所以同一次 RUN 里清掉）
+shutil.rmtree(work, ignore_errors=True)
+shutil.rmtree("/tmp/buildsmoke", ignore_errors=True)
+PY
+
+# 非 root 用户 + 运行期目录。/mnt/data/upinstudio 预建（bind mount 覆盖时无副作用）
+RUN groupadd -g 10001 app \
+ && useradd -u 10001 -g app --no-create-home --shell /usr/sbin/nologin app \
+ && mkdir -p /app/var /app/var/logs /mnt/data/upinstudio \
+ && chown -R 10001:10001 /app/var \
+ # scripts/ 侧的 DB 连接（scene_worker.read_env / ingest.read_env）只认「仓库根 .env」，
+ # 不读 DATABASE_URL 环境变量。镜像里 /app 不可写（非 root 跑），所以 /app/.env 做成
+ # 指向可写卷 /app/var/.env 的软链，由 worker-entrypoint.sh 启动时按容器 env 生成。
+ # ——Lite 现在也带处理腿，这条从 Full 的纪律同步过来（漏了它 worker
+ #  会报「没有 DSN」，这是 skill 里记过的第二个坑）。
+ && ln -sf /app/var/.env /app/.env \
+ && chmod +x /app/docker/entrypoint-panel.sh /app/docker/worker-entrypoint.sh
+
+ENV INSP_IMAGE_FLAVOR=lite \
+    INSP_DATA_ROOT=/mnt/data/upinstudio \
+    INSP_HOST=0.0.0.0 \
+    INSP_PORT=3920
+
+USER 10001:10001
+EXPOSE 3920
+
+# start-period 给足：空库首次要跑 30 个 schema 文件（实测 0.32s）+ import
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+    CMD ["python", "/app/docker/healthcheck_panel.py"]
+
+ENTRYPOINT ["/app/docker/entrypoint-panel.sh"]
+CMD []

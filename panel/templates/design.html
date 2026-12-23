@@ -1,0 +1,909 @@
+{% extends "base.html" %}
+{% block title %}UpinStudio · 视觉与设计{% endblock %}
+
+{% block content %}
+<div class="design-hub-container">
+  <!-- 顶部标题与功能说明 -->
+  <header class="design-head">
+    <div class="design-head-main">
+      <div class="design-title-row">
+        <svg class="design-title-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+        <h1 class="design-page-title">视觉与设计灵感专柜</h1>
+      </div>
+    </div>
+    <div class="design-head-stats">
+      <span class="design-stat-pill">已收录 <b id="design-total-count">{{ designs|length }}</b> 个设计原型</span>
+    </div>
+  </header>
+
+  <!-- 网站设计语言独立逆向提取交互区 (任务核心 4) -->
+  <section class="design-inspect-section" aria-label="网站设计逆向提取器">
+    <div class="inspect-box">
+      <div class="inspect-header">
+        <div class="inspect-title-group">
+          <svg class="inspect-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <h2 class="inspect-title">输入任意网站 URL 逆向提取视觉语言</h2>
+        </div>
+      </div>
+
+      <form id="design-inspect-form" class="inspect-form">
+        <div class="inspect-input-wrap">
+          <svg class="inspect-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <input type="text" id="inspect-url-input" class="inspect-input" placeholder="输入目标网站 URL，例如 linear.app, stripe.com, vercel.com..." autocomplete="off" required>
+        </div>
+        <button type="submit" id="inspect-submit-btn" class="inspect-btn">
+          <span class="inspect-btn-text">开始逆向提取</span>
+          <svg class="inspect-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none;"><circle cx="12" cy="12" r="10" stroke-opacity=".25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>
+        </button>
+      </form>
+
+      <!-- 快速填充热点设计网站 -->
+      <div class="inspect-presets">
+        <span class="inspect-presets-label">快速体验:</span>
+        <button type="button" class="inspect-preset-chip" data-domain="stripe.com">Stripe</button>
+        <button type="button" class="inspect-preset-chip" data-domain="linear.app">Linear</button>
+        <button type="button" class="inspect-preset-chip" data-domain="vercel.com">Vercel</button>
+        <button type="button" class="inspect-preset-chip" data-domain="github.com">GitHub</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 设计灵感卡片瀑布流 -->
+  <section class="design-cards-section" aria-label="设计灵感画廊">
+    <div class="design-grid" id="design-grid">
+      {% for d in designs %}
+      {% set shots = d.screenshots or {} %}
+      <article class="design-card" data-design-id="{{ d.id }}"
+               data-source-url="{{ d.source_url or '' }}"
+               data-shot-first="{{ shots.get('first') or d.preview_url or '' }}"
+               data-shot-full="{{ shots.get('full') or '' }}"
+               data-shot-mobile="{{ shots.get('mobile') or '' }}">
+        <div class="design-preview-wrap">
+          {% if d.source_url %}
+          <a class="design-preview-link" href="{{ d.source_url }}" target="_blank" rel="noopener" title="打开源站 {{ d.source_url }}">
+            <img class="design-preview-img" src="{{ d.preview_url }}" alt="{{ d.title }}" loading="lazy" decoding="async">
+          </a>
+          {% else %}
+          <img class="design-preview-img" src="{{ d.preview_url }}" alt="{{ d.title }}" loading="lazy" decoding="async">
+          {% endif %}
+          <button type="button" class="design-zoom-btn" data-zoom-card="{{ d.id }}" aria-label="放大截图" title="放大截图">放大</button>
+          <span class="design-style-tag">{{ d.style_category }}</span>
+          <button type="button" class="design-del-btn" data-design-del="{{ d.id }}" data-design-title="{{ d.title }}" aria-label="删除设计卡片 {{ d.title }}" title="删除此设计卡片">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+          </button>
+        </div>
+
+        <div class="design-card-body">
+          <h3 class="design-card-title">
+            {% if d.source_url %}
+            <a class="design-source-link" href="{{ d.source_url }}" target="_blank" rel="noopener">{{ d.title }}<span class="design-ext-mark" aria-hidden="true">↗</span></a>
+            {% else %}
+            {{ d.title }}
+            {% endif %}
+          </h3>
+          {% if d.tech_stack %}
+          <div class="design-tech-badges">
+            {% for t in d.tech_stack[:3] %}
+            <span class="design-tech-badge" title="{{ t.evidence | e }}">{{ t.name | e }}</span>
+            {% endfor %}
+          </div>
+          {% else %}
+          {# 无技术栈的卡也要占住这一行的节奏（d4：同行各卡徽章行 dy 必须一致） #}
+          <div class="design-tech-badges" aria-hidden="true"></div>
+          {% endif %}
+
+          <!-- 调色吸管与色彩 HEX 提取 -->
+          <div class="design-palette-row">
+            <span class="palette-label">萃取调色:</span>
+            <div class="palette-swatches">
+              {% for c in d.palette_colors %}
+              <button type="button" class="palette-swatch" style="background: {{ c }};" title="点击复制 {{ c }}" data-color="{{ c }}" data-design-id="{{ d.id }}"></button>
+              {% endfor %}
+            </div>
+            <span class="palette-typo">{{ d.typography_note }}</span>
+          </div>
+
+          <div class="design-card-foot">
+            <div class="design-tags-list">
+              {% for tag in d.tags %}
+              <span class="design-tag">#{{ tag }}</span>
+              {% endfor %}
+            </div>
+            <div class="design-foot-actions">
+              <button type="button" class="copy-palette-btn" data-colors="{{ d.palette_colors | join(', ') }}" title="一键复制全套色卡">
+                <span>复制色卡</span>
+              </button>
+              {% if d.css_variables %}
+              <button type="button" class="copy-cssvars-btn" data-css="{{ d.css_variables | e }}" title="复制 :root CSS 变量">CSS 变量</button>
+              {% endif %}
+            </div>
+          </div>
+          <div class="design-card-actions">
+            <button type="button" class="design-doc-btn" data-design-id="{{ d.id }}" {% if not d.replication_doc and not d.doc_error %}disabled{% endif %} title="查看 design.md 式复刻文档">📋 复刻文档</button>
+            {% if d.source_url %}
+            <button type="button" class="design-reinspect-btn" data-url="{{ d.source_url }}" title="对同一 URL 重新跑 inspect（UPSERT）">重新提取</button>
+            {% endif %}
+            <a class="design-dl-link" href="{{ shots.get('first') or d.preview_url }}" download title="下载首屏截图">下载首屏</a>
+            {% if shots.get('full') %}
+            <a class="design-dl-link" href="{{ shots.get('full') }}" download title="下载整页截图">下载整页</a>
+            {% endif %}
+          </div>
+          {% if d.replication_doc %}
+          <pre class="design-doc-source" hidden id="design-doc-{{ d.id }}">{{ d.replication_doc }}</pre>
+          {% elif d.doc_error %}
+          <pre class="design-doc-source" hidden id="design-doc-{{ d.id }}">文档生成失败：{{ d.doc_error }}</pre>
+          {% endif %}
+
+          {% if d.prompt_image or d.prompt_code or d.prompt_error %}
+          <div class="inspect-prompt-box" id="design-prompt-static-{{ d.id }}">
+            {% if d.prompt_image or d.prompt_code %}
+            <div class="inspect-prompt-title">⚡ 逆向生图提示词:<button type="button" class="copy-palette-btn copy-prompt-btn" data-prompt-box="design-prompt-static-{{ d.id }}" title="一键复制生图版 + 实现版提示词"><span>复制提示词</span></button></div>
+            {% if d.style_positioning %}<div class="inspect-prompt-positioning">{{ d.style_positioning | e }}</div>{% endif %}
+            {% if d.prompt_image %}<div class="inspect-prompt-text" data-prompt-kind="image">{{ d.prompt_image | e }}</div>{% endif %}
+            {% if d.prompt_code %}<div class="inspect-prompt-title">🧱 代码实现指令（给代码模型）:</div><div class="inspect-prompt-text" data-prompt-kind="code">{{ d.prompt_code | e }}</div>{% endif %}
+            {% else %}
+            <div class="inspect-prompt-title">⚡ 逆向生图提示词:</div>
+            <div class="inspect-prompt-text inspect-prompt-error">提示词生成失败：{{ (d.prompt_error or '未生成（原因未知）') | e }}</div>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<style>
+/* ==========================================================================\n   /design 样式体系：严格遵循 --fg 变量，无浅色模式文字隐形缺陷\n   ========================================================================== */
+/* d1：与 base.html main 同一套栅格（main 已给 max-width+左右 padding），此处不得再收窄 */
+.design-hub-container{
+  max-width:none;
+  margin:0;
+  padding:24px 0 48px;
+  color:var(--fg);
+}
+.design-head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  margin-bottom:28px;
+  border-bottom:1px solid var(--line);
+  padding-bottom:18px;
+  flex-wrap:wrap;
+  gap:16px;
+}
+.design-title-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:6px;
+}
+.design-title-icon{
+  color:var(--band-strong);
+  flex-shrink:0;
+}
+.design-page-title{
+  font-size:22px;
+  font-weight:700;
+  letter-spacing:-.02em;
+  color:var(--fg);
+  line-height:1.2;
+}
+.design-head-stats{
+  display:flex;
+  gap:8px;
+  flex-shrink:0;
+}
+.design-stat-pill{
+  font-size:12px;
+  padding:4px 10px;
+  border-radius:var(--r-chip);
+  background:var(--surface);
+  border:1px solid var(--line);
+  color:var(--fg-dim);
+}
+.design-stat-pill b{
+  color:var(--fg);
+  font-family:var(--font-mono);
+}
+
+/* 网站逆向输入框 */
+.design-inspect-section{
+  margin-bottom:32px;
+}
+.inspect-box{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-pop);
+  padding:18px 20px;
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+.inspect-header{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.inspect-title-group{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.inspect-icon{
+  color:var(--band-strong);
+}
+.inspect-title{
+  font-size:15px;
+  font-weight:600;
+  color:var(--fg);
+}
+.inspect-form{
+  display:flex;
+  gap:10px;
+}
+.inspect-input-wrap{
+  position:relative;
+  flex:1;
+  display:flex;
+  align-items:center;
+}
+.inspect-input-icon{
+  position:absolute;
+  left:12px;
+  color:var(--fg-faint);
+  pointer-events:none;
+}
+.inspect-input{
+  width:100%;
+  height:40px;
+  padding:0 14px 0 38px;
+  border-radius:var(--r-chip);
+  background:var(--surface-2);
+  border:1px solid var(--line);
+  color:var(--fg);
+  font-size:var(--fs-body);
+  outline:none;
+  transition:border-color .15s, box-shadow .15s;
+}
+.inspect-input:focus{
+  border-color:var(--line-strong);
+  box-shadow:0 0 0 1px var(--line-strong);
+}
+.inspect-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  height:40px;
+  padding:0 20px;
+  background:var(--fg);
+  color:var(--bg);
+  border:1px solid transparent;
+  border-radius:var(--r-chip);
+  font-size:var(--fs-sm);
+  font-weight:600;
+  cursor:pointer;
+  transition:all .15s;
+  white-space:nowrap;
+}
+.inspect-btn:hover{
+  opacity:.92;
+}
+.inspect-btn:disabled{
+  opacity:.6;
+  cursor:not-allowed;
+}
+.inspect-presets{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.inspect-presets-label{
+  font-size:11px;
+  color:var(--fg-faint);
+}
+.inspect-preset-chip{
+  font-size:11px;
+  padding:2px 8px;
+  border-radius:999px;
+  background:transparent;
+  border:1px solid var(--line);
+  color:var(--fg-dim);
+  cursor:pointer;
+  transition:all .15s;
+}
+.inspect-preset-chip:hover{
+  border-color:var(--line-strong);
+  color:var(--fg);
+}
+
+/* 设计原型网格与卡片：单卡下限 300px 保证 1520 栅格下仍是 4 列（与 d4 基线同排卡数），
+   卡宽 ~331px 内徽章行排得下一行 */
+.design-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(300px, 1fr));
+  gap:22px;
+}
+.design-card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-pop);
+  overflow:hidden;
+  transition:all .2s var(--ease-folia);
+  display:flex;
+  flex-direction:column;
+}
+.design-card:hover{
+  border-color:var(--line-strong);
+  box-shadow:var(--shadow-pop);
+  transform:translateY(-2px);
+}
+.design-preview-wrap{
+  position:relative;
+  width:100%;
+  aspect-ratio:16/9;
+  background:var(--surface-2);
+  overflow:hidden;
+}
+/* 骨架屏与扫描线动效 */
+.design-card.is-skeleton .design-preview-wrap{
+  background:linear-gradient(110deg, var(--surface-2) 8%, var(--line) 18%, var(--surface-2) 33%);
+  background-size:200% 100%;
+  animation:skeleton-shimmer 1.5s linear infinite;
+}
+.skeleton-scanline{
+  position:absolute;
+  inset:0;
+  background:linear-gradient(180deg, transparent, rgba(56,189,248,.18), transparent);
+  animation:scanline-sweep 2s ease-in-out infinite;
+  pointer-events:none;
+}
+@keyframes skeleton-shimmer{
+  to{background-position-x:-200%}
+}
+@keyframes scanline-sweep{
+  0%,100%{transform:translateY(-100%)}
+  50%{transform:translateY(100%)}
+}
+.skeleton-stage-pill{
+  position:absolute;
+  bottom:12px;
+  left:12px;
+  right:12px;
+  padding:6px 10px;
+  border-radius:var(--r-chip);
+  background:rgba(0,0,0,.75);
+  backdrop-filter:blur(6px);
+  color:var(--fg);
+  font-size:11px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.skeleton-spinner{
+  width:12px;
+  height:12px;
+  border:2px solid rgba(255,255,255,.2);
+  border-top-color:var(--band-strong);
+  border-radius:50%;
+  animation:spin .8s linear infinite;
+  flex-shrink:0;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 失败错误占位态 */
+.design-card.is-error{
+  border-color:var(--bad);
+}
+.design-card.is-error .design-preview-wrap{
+  background:color-mix(in oklab,var(--bad) 12%,var(--surface-2));
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:16px;
+  text-align:center;
+}
+.error-icon-wrap{
+  color:var(--bad);
+}
+.error-msg-text{
+  font-size:12px;
+  color:var(--bad);
+  font-weight:500;
+}
+.error-retry-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  height:24px;
+  padding:0 8px;
+  border-radius:var(--r-chip);
+  background:var(--surface);
+  border:1px solid var(--line);
+  color:var(--fg);
+  font-size:11px;
+  cursor:pointer;
+  transition:all .15s;
+}
+.error-retry-btn:hover{
+  border-color:var(--line-strong);
+}
+
+.design-preview-img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+  transition:transform .3s ease;
+}
+.design-card:hover .design-preview-img{
+  transform:scale(1.02);
+}
+.design-style-tag{
+  position:absolute;
+  top:10px;
+  left:10px;
+  font-size:10px;
+  font-weight:600;
+  text-transform:uppercase;
+  padding:2px 8px;
+  border-radius:4px;
+  background:rgba(0,0,0,.75);
+  backdrop-filter:blur(4px);
+  color:#f8fafc;
+  border:1px solid rgba(255,255,255,.15);
+  letter-spacing:.04em;
+}
+/* 整卡删除角标：右上角，hover 卡片才浮现，避免误触 */
+.design-del-btn{
+  position:absolute;
+  top:8px;
+  right:8px;
+  width:26px;
+  height:26px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:6px;
+  background:rgba(0,0,0,.65);
+  backdrop-filter:blur(4px);
+  color:#f8fafc;
+  cursor:pointer;
+  opacity:0;
+  transform:translateY(-2px);
+  transition:opacity .18s ease, transform .18s ease, background .15s ease, border-color .15s ease;
+  z-index:3;
+}
+.design-card:hover .design-del-btn,
+.design-del-btn:focus-visible{
+  opacity:1;
+  transform:translateY(0);
+}
+.design-del-btn:hover{
+  background:rgba(239,68,68,.9);
+  border-color:rgba(239,68,68,.9);
+}
+.design-card.deleting{
+  opacity:0;
+  transform:scale(.94);
+  pointer-events:none;
+  transition:opacity .26s ease, transform .26s ease;
+}
+.design-card-body{
+  padding:16px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  flex:1;
+}
+/* 标题固定 2 行节奏：一行标题也占两行高度，避免行高差向下游传导（d4） */
+.design-card-title{
+  margin:0;
+  font-size:15px;
+  font-weight:600;
+  color:var(--fg);
+  line-height:1.35;
+  min-height:2.7em;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+/* 调色行：色卡一行 + 字体说明独占一行（宽满卡，靠换行不靠省略号；d3） */
+.design-palette-row{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:6px 8px;
+}
+.palette-label{
+  font-size:12px;
+  color:var(--fg-faint);
+  flex-shrink:0;
+}
+.palette-swatches{
+  display:flex;
+  gap:5px;
+  align-items:center;
+  flex-wrap:wrap;
+  min-width:0;
+}
+.palette-swatch{
+  position:relative;
+  width:22px;
+  height:22px;
+  border-radius:4px;
+  border:1px solid rgba(255,255,255,.2);
+  cursor:pointer;
+  transition:transform .15s ease, box-shadow .15s ease;
+  padding:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+.palette-swatch:hover{
+  transform:scale(1.18);
+  box-shadow:0 2px 6px rgba(0,0,0,.4);
+  z-index:2;
+}
+/* 字体说明独占一整行：允许换行（2 行节奏），不省略号截断（d3） */
+.palette-typo{
+  grid-column:1 / -1;
+  font-size:11px;
+  line-height:1.35;
+  color:var(--fg-dim);
+  min-height:calc(2 * 1.35 * 11px);
+  white-space:normal;
+  overflow-wrap:anywhere;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+/* 页脚固定跟随上游节奏：不再 margin-top:auto（否则整行 dy 随卡高漂移；d4） */
+.design-card-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-top:1px solid var(--line);
+  padding-top:10px;
+  gap:8px;
+  min-width:0;
+}
+.design-tags-list{
+  display:flex;
+  gap:4px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+/* 页脚标签行固定「2 行节奏」——与上面 .design-card-title 的固定 2 行同一个解法。
+   外壳切竖栏后（t_dab4f5ec）卡宽从 398（1280 三列）缩到 332：两条长标签
+   （#web_inspect / #https_…）在 332 里会换到第二行，把 .design-card-actions 挤下 22px，
+   同排动作行 dy 就散了（measure.py d4 判据 spread<=2）。
+   解：钉住标签行高度，让「1 行」与「2 行」的同排卡脚部等高；标签一张不少、不截断不省略
+   （藏事实比错位更糟）。 */
+.design-card-foot .design-tags-list{min-height:46px;align-content:flex-start}
+.design-tag{
+  font-size:11px;
+  color:var(--fg-faint);
+  background:var(--surface-2);
+  padding:1px 6px;
+  border-radius:3px;
+  border:1px solid var(--line);
+}
+.copy-palette-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  height:24px;
+  padding:0 8px;
+  border-radius:var(--r-chip);
+  background:color-mix(in oklab,var(--band-strong) 14%,var(--surface));
+  color:var(--band-strong);
+  border:1px solid color-mix(in oklab,var(--band-strong) 30%,transparent);
+  font-size:11px;
+  font-weight:500;
+  cursor:pointer;
+  transition:all .15s;
+  white-space:nowrap;
+}
+.copy-palette-btn:hover{
+  background:var(--band-strong);
+  color:#fff;
+}
+
+/* 动效抽屉：逆向生成的概念提示词展区 */
+.inspect-prompt-box{
+  background:var(--surface-2);
+  border:1px solid var(--line);
+  border-radius:var(--r-chip);
+  padding:10px 12px;
+  font-size:12px;
+  color:var(--fg-dim);
+  line-height:1.45;
+  margin-top:4px;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.inspect-prompt-title{
+  font-size:11px;
+  font-weight:600;
+  color:var(--fg);
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+.inspect-prompt-text{
+  font-family:var(--font-mono);
+  background:var(--bg);
+  padding:6px 8px;
+  border-radius:4px;
+  border:1px solid var(--line);
+  color:var(--fg);
+  font-size:11px;
+  word-break:break-all;
+  user-select:all;
+}
+
+/* r2：源站跳转 / 技术栈 badge / 按钮组 / 光箱 / 文档弹层 */
+.design-preview-link{
+  display:block;
+  width:100%;
+  height:100%;
+  position:relative;
+}
+.design-source-link{
+  color:inherit;
+  text-decoration:none;
+  display:inline;
+}
+.design-source-link:hover{
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.design-ext-mark{
+  font-size:11px;
+  color:var(--fg-faint);
+  margin-left:4px;
+  vertical-align:super;
+  line-height:0;
+}
+.design-source-link:hover .design-ext-mark{
+  color:var(--band-strong);
+}
+.design-zoom-btn{
+  position:absolute;
+  bottom:8px;
+  right:8px;
+  height:24px;
+  padding:0 8px;
+  border-radius:var(--r-chip);
+  background:rgba(0,0,0,.72);
+  backdrop-filter:blur(4px);
+  color:#f8fafc;
+  border:1px solid rgba(255,255,255,.18);
+  font-size:11px;
+  cursor:pointer;
+  opacity:0;
+  z-index:3;
+  transition:opacity .18s ease, background .15s ease;
+}
+.design-card:hover .design-zoom-btn,
+.design-zoom-btn:focus-visible{
+  opacity:1;
+}
+.design-zoom-btn:hover{
+  background:var(--band-strong);
+  border-color:var(--band-strong);
+}
+/* 徽章行固定占位：无技术栈的卡也保留这一行的节奏；不换行避免把下游行推下去（d4） */
+.design-tech-badges{
+  display:flex;
+  gap:4px;
+  flex-wrap:nowrap;
+  min-height:20px;
+  max-height:20px;
+  overflow:hidden;
+  align-content:flex-start;
+  min-width:0;
+}
+.design-tech-badge{
+  font-size:10px;
+  font-weight:600;
+  letter-spacing:.02em;
+  padding:1px 7px;
+  border-radius:999px;
+  background:color-mix(in oklab,var(--band-strong) 12%,transparent);
+  color:var(--band-strong);
+  border:1px solid color-mix(in oklab,var(--band-strong) 28%,transparent);
+}
+.design-foot-actions{
+  display:flex;
+  gap:6px;
+  flex-shrink:0;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+}
+.design-card-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  align-items:center;
+}
+.design-doc-btn,
+.design-reinspect-btn,
+.copy-cssvars-btn,
+.design-dl-link{
+  display:inline-flex;
+  align-items:center;
+  height:24px;
+  padding:0 8px;
+  border-radius:var(--r-chip);
+  background:var(--surface-2);
+  color:var(--fg);
+  border:1px solid var(--line);
+  font-size:11px;
+  font-weight:500;
+  cursor:pointer;
+  text-decoration:none;
+  white-space:nowrap;
+  transition:all .15s;
+}
+.design-doc-btn:hover,
+.design-reinspect-btn:hover,
+.copy-cssvars-btn:hover,
+.design-dl-link:hover{
+  border-color:var(--line-strong);
+  color:var(--fg);
+}
+.design-doc-btn:disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+.design-doc-source{display:none;}
+
+/* design 专属轻量 lightbox */
+.design-lb{
+  position:fixed;
+  inset:0;
+  z-index:80;
+  background:rgba(0,0,0,.78);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  padding:32px 24px;
+}
+.design-lb[hidden]{display:none;}
+.design-lb-img{
+  max-width:min(1440px, 94vw);
+  max-height:78vh;
+  object-fit:contain;
+  border-radius:8px;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);
+  background:var(--surface);
+}
+.design-lb-bar{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+}
+.design-lb-tab,
+.design-lb-close{
+  height:28px;
+  padding:0 12px;
+  border-radius:var(--r-chip);
+  background:var(--surface);
+  color:var(--fg);
+  border:1px solid var(--line);
+  font-size:12px;
+  cursor:pointer;
+}
+.design-lb-tab.is-active{
+  background:var(--fg);
+  color:var(--bg);
+  border-color:transparent;
+}
+.design-lb-tab:disabled{opacity:.4;cursor:not-allowed;}
+
+/* 复刻文档弹层 */
+.design-doc-modal{
+  position:fixed;
+  inset:0;
+  z-index:81;
+  background:rgba(0,0,0,.72);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+}
+.design-doc-modal[hidden]{display:none;}
+.design-doc-panel{
+  width:min(880px, 94vw);
+  max-height:88vh;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-pop);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  box-shadow:var(--shadow-pop);
+}
+.design-doc-head{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  padding:14px 16px;
+  border-bottom:1px solid var(--line);
+}
+.design-doc-head h2{
+  font-size:15px;
+  font-weight:600;
+  color:var(--fg);
+  margin:0 0 4px;
+}
+.design-doc-hint{
+  font-size:12px;
+  color:var(--fg-dim);
+  max-width:64ch;
+}
+.design-doc-tools{
+  display:flex;
+  gap:6px;
+  flex-shrink:0;
+}
+.design-doc-body{
+  margin:0;
+  padding:16px 18px;
+  overflow:auto;
+  font-family:var(--font-mono);
+  font-size:12px;
+  line-height:1.55;
+  color:var(--fg);
+  white-space:pre-wrap;
+  word-break:break-word;
+  background:var(--bg);
+}
+</style>
+
+<!-- r2 弹层：截图 lightbox + 复刻文档 -->
+<div id="design-lightbox" class="design-lb" hidden role="dialog" aria-modal="true" aria-label="截图放大">
+  <img id="design-lb-img" class="design-lb-img" alt="设计截图放大">
+  <div class="design-lb-bar">
+    <button type="button" class="design-lb-tab" data-shot-kind="first">首屏</button>
+    <button type="button" class="design-lb-tab" data-shot-kind="full">整页</button>
+    <button type="button" class="design-lb-tab" data-shot-kind="mobile">移动端</button>
+    <a id="design-lb-download" class="design-dl-link" download>下载当前</a>
+    <button type="button" class="design-lb-close" id="design-lb-close">关闭 (Esc)</button>
+  </div>
+</div>
+<div id="design-doc-modal" class="design-doc-modal" hidden role="dialog" aria-modal="true" aria-labelledby="design-doc-title">
+  <div class="design-doc-panel">
+    <div class="design-doc-head">
+      <div>
+        <h2 id="design-doc-title">复刻文档</h2>
+        <p class="design-doc-hint" id="design-doc-hint">请按此文档 1:1 复刻该站点首屏：色值、字号、栅格、导航形态、圆角与间距必须对齐实测值；未标注 not measured 的维度不许臆造。</p>
+      </div>
+      <div class="design-doc-tools">
+        <button type="button" class="copy-palette-btn" id="design-doc-copy"><span>复制全文</span></button>
+        <button type="button" class="design-dl-link" id="design-doc-download" type="button">下载 .md</button>
+        <button type="button" class="design-lb-close" id="design-doc-close">关闭 (Esc)</button>
+      </div>
+    </div>
+    <pre class="design-doc-body" id="design-doc-body"></pre>
+  </div>
+</div>
+{% endblock %}

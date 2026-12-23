@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block header_sub %}
+<div class="top-sub">
+  {% include "_viewtabs.html" %}
+  {% include "_status.html" %}
+</div>
+{% endblock %}
+{% block content %}
+
+<div id="rail-slot" data-fragment-url="/shots/{{ view }}?fragment=filters">
+{% include "_filters.html" %}
+</div>
+
+<div id="cards-slot" data-fragment-url="/shots/{{ view }}?fragment=cards" data-items-url="/shots/{{ view }}?fragment=items"
+     data-limit="{{ limit }}">
+{% include "_cards.html" %}
+</div>
+
+<noscript>
+{% include "_pager.html" %}
+</noscript>
+
+<div class="wall-sentinel" id="sentinel" aria-hidden="true"></div>
+<div class="wall-end" id="wall-end" hidden>已经到底了</div>
+{% endblock %}
+
+{% block page_scripts %}
+{#- 检索模式入口只有搜索栏分段控件（`_filters.html`，接线在 app.js）；结果头的模式胶囊
+    已在卡 t_1c43edaf 移除，原先补丁它的 search-mode.js 一并删除，别再挂回去。 -#}
+{% endblock %}

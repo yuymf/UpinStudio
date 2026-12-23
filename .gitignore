@@ -1,0 +1,32 @@
+# 密钥与本地环境
+.env
+.env.*
+!.env.example
+config/local/
+
+# 自托管运行数据（scripts/quickstart.sh 默认落点，绝不入库）
+/pgdata/
+/data/
+/incoming/
+
+# venv / 缓存
+# 写成 `.venv` 而不是 `.venv/`：斜杠结尾的模式**只匹配目录**，而 CI 快照与本仓的
+# linked worktree 用的是**符号链接**（scripts/ci/run.sh:155，24 处用例按
+# `REPO_ROOT/.venv/bin/python` 拼路径）。软链在 git 眼里是文件，于是 `.venv/` 拦不住它，
+# 一个正常的工作树软链会被判成未跟踪改动 —— 快照隔离自检 `dirty=1` 直接拦下 push。
+# run.sh:49 记录过同款事故（"实测被自己的 pre-push 拦住过一次"），这条把根因堵住。
+.venv
+__pycache__/
+*.pyc
+
+# 数据产物（数据在 /mnt/data/inspiration，不随代码走）
+work/
+*.otio
+*-Scenes.csv
+stats.csv
+
+# 脚本运行产物（清理清单 / 分类计划 / 批量日志）：是证据不是源码，留在本机备查
+var/
+
+# 测试缓存
+.pytest_cache/
