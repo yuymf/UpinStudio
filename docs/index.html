@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UpinStudio · 本地视频，按镜头浏览，导出达芬奇 EDL</title>
+<meta name="description" content="UpinStudio 是自托管的镜头级素材工作台：导入本地视频、CPU 拆镜、按镜头检索、导出达芬奇 CMX3600 EDL。">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #fbfaf8;
+    --surface: #ffffff;
+    --surface-2: #f4f2ed;
+    --ink: #15181d;
+    --ink-soft: #454e59;
+    --ink-mute: #6d7681;
+    --line: rgba(21, 24, 29, .12);
+    --line-strong: rgba(21, 24, 29, .22);
+    --accent: #b5651f;
+    --accent-ink: #8f4d14;
+    --accent-soft: rgba(224, 138, 60, .13);
+    --green: #147d63;
+    --panel: #14191f;
+    --panel-ink: #eef1f5;
+    --shadow: 0 1px 2px rgba(16, 20, 26, .05), 0 14px 40px rgba(16, 20, 26, .05);
+    --radius: 16px;
+    --font: "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --mono: "SFMono-Regular", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1116;
+    --surface: #141a22;
+    --surface-2: #1a222c;
+    --ink: #eef1f5;
+    --ink-soft: #b3bdc9;
+    --ink-mute: #8e99a7;
+    --line: rgba(238, 241, 245, .13);
+    --line-strong: rgba(238, 241, 245, .26);
+    --accent: #e9a35a;
+    --accent-ink: #f2bd85;
+    --accent-soft: rgba(233, 163, 90, .14);
+    --green: #66d7b4;
+    --panel: #10151c;
+    --panel-ink: #eef1f5;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 46px rgba(0, 0, 0, .28);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 120px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.72;
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  a { color: inherit; text-decoration: none; }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  code { font-family: var(--mono); font-size: .9em; color: var(--accent-ink); }
+  .wrap { width: min(100% - 48px, 1160px); margin-inline: auto; }
+  .skip {
+    position: absolute; left: 12px; top: -60px; z-index: 20;
+    background: var(--surface); color: var(--ink); padding: 8px 14px;
+    border: 1px solid var(--line-strong); border-radius: 10px;
+  }
+  .skip:focus { top: 12px; }
+
+  /* header */
+  .site-header {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .header-inner {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 10px 24px; padding-block: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-plate { display: inline-flex; padding: 5px 9px; border-radius: 12px; }
+  html[data-theme="dark"] .brand-plate { background: #ffffff; }
+  .brand-plate img { display: block; width: 132px; height: auto; }
+  .site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; margin-left: auto; }
+  .site-nav a {
+    font-size: 14px; color: var(--ink-soft); padding-block: 6px;
+    border-bottom: 2px solid transparent; white-space: nowrap;
+  }
+  .site-nav a:hover, .site-nav a:focus-visible { color: var(--ink); border-bottom-color: var(--accent); }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 38px; padding: 7px 14px; border-radius: 10px;
+    font: inherit; font-size: 14px; line-height: 1.4; cursor: pointer;
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+    transition: background .18s ease, border-color .18s ease, transform .18s ease;
+  }
+  .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+  html[data-theme="dark"] .btn-primary { color: #10141a; }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-ghost { background: transparent; }
+  .btn-sm { min-height: 34px; padding: 5px 11px; font-size: 13px; }
+  .control-label { font-size: 12px; color: var(--ink-mute); }
+
+  /* sections */
+  section { padding-block: clamp(56px, 8vw, 104px); }
+  .section-head { max-width: 760px; margin-bottom: 36px; }
+  .eyebrow {
+    display: inline-block; font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent-ink); font-weight: 650; margin-bottom: 14px;
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 {
+    font-size: clamp(32px, 4.6vw, 58px); line-height: 1.22;
+    letter-spacing: -.025em; font-weight: 720;
+  }
+  h2 { font-size: clamp(26px, 3vw, 38px); line-height: 1.3; letter-spacing: -.02em; font-weight: 700; }
+  h3 { font-size: 18px; line-height: 1.45; font-weight: 670; }
+  .lede { color: var(--ink-soft); font-size: clamp(16px, 1.5vw, 18px); margin-top: 18px; }
+  .section-head .lede { margin-top: 14px; }
+  .muted { color: var(--ink-mute); }
+
+  /* hero */
+  .hero { padding-top: clamp(48px, 7vw, 88px); }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(28px, 5vw, 64px); align-items: start; }
+  .hero-copy .lede { max-width: 60ch; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .hero-actions .btn { min-height: 44px; padding: 10px 18px; font-size: 15px; }
+  .flow {
+    margin-top: 40px; padding: 22px 24px; border: 1px solid var(--line);
+    border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+  }
+  .flow-label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-mute); margin-bottom: 18px; }
+  .flow-step {
+    display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px;
+    padding-block: 14px; border-top: 1px solid var(--line);
+  }
+  .flow-step:first-of-type { border-top: 0; padding-top: 0; }
+  .flow-step:last-child { padding-bottom: 0; }
+  .flow-num {
+    font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--accent-ink);
+    padding-top: 3px;
+  }
+  .flow-step h3 { font-size: 16px; }
+  .flow-step p { font-size: 14px; color: var(--ink-soft); margin-top: 5px; }
+  .spec {
+    background: var(--panel); color: var(--panel-ink);
+    border-radius: var(--radius); padding: clamp(24px, 3vw, 34px);
+    border: 1px solid var(--line); box-shadow: var(--shadow);
+  }
+  .spec h2 { font-size: 20px; }
+  .spec-list { margin: 22px 0 0; padding: 0; list-style: none; }
+  .spec-list li { padding-block: 13px; border-top: 1px solid rgba(238, 241, 245, .15); }
+  .spec-list li:first-child { border-top: 0; padding-top: 0; }
+  .spec-key { display: block; font-size: 12px; letter-spacing: .1em; color: #f0b877; margin-bottom: 4px; }
+  .spec-val { display: block; font-size: 14px; line-height: 1.65; color: #d8dee6; }
+  .spec-note { margin-top: 22px; font-size: 12px; line-height: 1.6; color: #9da9b6; }
+
+  /* cards */
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  /* 5 张能力卡在宽屏走 3 + 2，避免末行孤卡 */
+  #features .card-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #features .card-grid .card { grid-column: span 2; }
+  #features .card-grid .card:nth-child(n+4) { grid-column: span 3; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 24px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px;
+    min-width: 0;
+  }
+  .card-tag {
+    align-self: flex-start; font-size: 12px; letter-spacing: .08em; font-weight: 650;
+    color: var(--accent-ink); background: var(--accent-soft);
+    border-radius: 999px; padding: 3px 11px;
+  }
+  .card p { font-size: 14px; color: var(--ink-soft); }
+  .card-meta {
+    margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line);
+    font-size: 12px; color: var(--ink-mute);
+  }
+
+  /* limits */
+  .limits-section { background: var(--surface-2); border-block: 1px solid var(--line); }
+  .limit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 32px; }
+  .limit-item {
+    padding-block: 18px; border-top: 1px solid var(--line-strong);
+    display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px;
+  }
+  .limit-dot {
+    width: 9px; height: 9px; margin-top: 9px; border-radius: 3px;
+    background: var(--accent);
+  }
+  .limit-item strong { display: block; font-size: 15px; font-weight: 670; }
+  .limit-item span { display: block; font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
+
+  /* start */
+  .start-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(24px, 4vw, 48px); align-items: start; }
+  .code-panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+  .code-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--surface-2);
+  }
+  .code-head strong { font-size: 13px; font-weight: 650; }
+  pre.code {
+    margin: 0; padding: 20px 18px 24px; font-family: var(--mono); font-size: clamp(12px, 1.15vw, 14px);
+    line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
+  }
+  pre.code .comment { color: var(--ink-mute); }
+  pre.code .cmd { color: var(--accent-ink); font-weight: 650; }
+  .start-notes { display: grid; gap: 18px; }
+  .note-block { border-left: 2px solid var(--accent); padding-left: 18px; }
+  .note-block h3 { font-size: 15px; margin-bottom: 8px; }
+  .note-block ul { margin: 0; padding-left: 20px; }
+  .note-block li { font-size: 14px; color: var(--ink-soft); padding-block: 3px; }
+  .path-list { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  .path-list li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding-block: 5px; color: var(--ink-soft); }
+  .path-list code { color: var(--accent-ink); }
+  .start-note { margin-top: 26px; font-size: 13px; color: var(--ink-mute); }
+
+  /* links */
+  .links-section { background: var(--surface-2); border-top: 1px solid var(--line); }
+  .link-card {
+    display: flex; flex-direction: column; gap: 8px; min-width: 0;
+    padding: 22px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); transition: border-color .18s ease, transform .18s ease;
+  }
+  .link-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .link-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .link-top h3 { font-size: 17px; }
+  .link-arrow { font-size: 17px; color: var(--accent); }
+  .link-card p { font-size: 14px; color: var(--ink-soft); }
+  .link-hint { font-family: var(--mono); font-size: 11px; color: var(--ink-mute); overflow-wrap: anywhere; margin-top: auto; }
+  .links-notice { margin-top: 22px; font-size: 13px; color: var(--ink-mute); }
+
+  /* footer */
+  .site-footer { border-top: 1px solid var(--line); padding-block: 34px 42px; }
+  .footer-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; }
+  .footer-brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 650; }
+  .footer-text { font-size: 12px; color: var(--ink-mute); flex: 1 1 320px; min-width: 0; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--ink-soft); }
+  .footer-links a:hover { color: var(--accent); }
+
+  @media (max-width: 1100px) {
+    #features .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #features .card-grid .card, #features .card-grid .card:nth-child(n+4) { grid-column: span 1; }
+  }
+  @media (max-width: 960px) {
+    .hero-grid, .start-grid { grid-template-columns: minmax(0, 1fr); }
+    .hero-copy .lede { max-width: none; }
+  }
+  @media (max-width: 660px) {
+    #features .card-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 720px) {
+    .wrap { width: min(100% - 32px, 1160px); }
+    .site-nav { order: 3; width: 100%; margin-left: 0; gap: 2px 16px; border-top: 1px solid var(--line); padding-top: 8px; }
+    .controls { margin-left: auto; }
+    .brand-plate img { width: 112px; }
+    section { padding-block: 52px; }
+    .card { padding: 20px; }
+    .limit-item { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; }
+  }
+  @media (max-width: 420px) {
+    .wrap { width: min(100% - 24px, 1160px); }
+    .brand-plate img { width: 100px; }
+    .controls { gap: 6px; }
+    .btn-sm { padding: 5px 9px; }
+    .flow { padding: 18px; }
+    .flow-step { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+    .path-list li { grid-template-columns: 78px minmax(0, 1fr); gap: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#top" data-i18n="ui.skip">跳到正文</a>
+
+<header class="site-header" data-bbox-scope="header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="UpinStudio home">
+      <span class="brand-plate"><img src="assets/brand/upinstudio-logo.png" alt="UpinStudio" width="1134" height="286"></span>
+    </a>
+    <nav class="site-nav" aria-label="Section navigation">
+      <a href="#features" data-i18n="ui.nav.features">能做什么</a>
+      <a href="#limits" data-i18n="ui.nav.limits">真实限制</a>
+      <a href="#start" data-i18n="ui.nav.start">快速开始</a>
+      <a href="#links" data-i18n="ui.nav.links">项目入口</a>
+    </nav>
+    <div class="controls">
+      <button type="button" class="btn btn-ghost btn-sm" id="theme-toggle" aria-pressed="false" aria-label="切换深色模式"><span data-i18n="ui.theme.to.dark">深色</span></button>
+      <button type="button" class="btn btn-ghost btn-sm" id="lang-toggle" data-i18n-aria="ui.lang.aria" aria-label="Switch to English">EN</button>
+      <a class="btn btn-primary btn-sm" id="release-cta" href="https://github.com/yuymf/UpinStudio/releases" target="_blank" rel="noopener noreferrer" data-i18n="ui.cta.release">获取 Release</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" data-bbox-scope="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow" data-i18n="hero.eyebrow">自托管 · 开源 · 数据留在本机</span>
+        <h1 data-i18n="hero.h1">把本地视频，变成能按镜头浏览的素材库</h1>
+        <p class="lede" data-i18n="hero.lede">导入本地视频，CPU 拆镜并为每镜生成关键帧，在镜头墙里筛选与预览，最后把切点导出为达芬奇 CMX3600 EDL。</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#start" data-i18n="hero.primary">查看启动命令</a>
+          <a class="btn" href="https://github.com/yuymf/UpinStudio#readme" target="_blank" rel="noopener noreferrer" data-i18n="hero.secondary">读 README</a>
+        </div>
+        <div class="flow" data-bbox-scope="flow">
+          <div class="flow-label" data-i18n="hero.flow.label">一条主线</div>
+          <div class="flow-step">
+            <span class="flow-num">01</span>
+            <div><h3 data-i18n="step1.title">本地视频入库</h3><p data-i18n="step1.desc">拖拽上传或扫描 ./incoming 目录；接受 mp4 / mov / mkv / webm / avi / m4v。</p></div>
+          </div>
+          <div class="flow-step">
+            <span class="flow-num">02</span>
+            <div><h3 data-i18n="step2.title">按镜头浏览</h3><p data-i18n="step2.desc">每镜一张全分辨率关键帧 + 160px 缩略图，按运动强度与时长筛选，逐镜查看时间码。</p></div>
+          </div>
+          <div class="flow-step">
+            <span class="flow-num">03</span>
+            <div><h3 data-i18n="step3.title">导出达芬奇 EDL</h3><p data-i18n="step3.desc">在拉片工作台下载 CMX3600 EDL、CSV 镜头表；SRT 因本版不转录音频会返回错误。</p></div>
+          </div>
+        </div>
+      </div>
+      <aside class="spec" data-bbox-scope="spec">
+        <h2 data-i18n="spec.title">这一版的实际规格</h2>
+        <ul class="spec-list">
+          <li><span class="spec-key" data-i18n="spec.k1">运行形态</span><span class="spec-val" data-i18n="spec.v1">3 个 Docker 容器：PostgreSQL（pgvector）、Web 面板、1 个 CPU worker</span></li>
+          <li><span class="spec-key" data-i18n="spec.k2">硬件与依赖</span><span class="spec-val" data-i18n="spec.v2">不需要 GPU、不下载模型、不需要账号、不做遥测</span></li>
+          <li><span class="spec-key" data-i18n="spec.k3">访问地址</span><span class="spec-val" data-i18n="spec.v3">面板只监听 127.0.0.1:3920</span></li>
+          <li><span class="spec-key" data-i18n="spec.k4">许可</span><span class="spec-val" data-i18n="spec.v4">代码 Apache-2.0；技术词典 CC BY 4.0；另有 notice 文件</span></li>
+        </ul>
+        <p class="spec-note" data-i18n="spec.note">以上来自公开版 README 与 quickstart 脚本，不是性能实测或承诺。</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="features" data-bbox-scope="features">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow" data-i18n="features.eyebrow">能力</span>
+        <h2 data-i18n="features.h2">现在就能做什么</h2>
+        <p class="lede" data-i18n="features.lede">以下条目均对应公开版 README 里写明的行为。</p>
+      </div>
+      <div class="card-grid">
+        <article class="card" data-bbox-scope="card">
+          <span class="card-tag" data-i18n="card1.tag">入库</span>
+          <h3 data-i18n="card1.title">导入本地文件</h3>
+          <p data-i18n="card1.desc">支持六种后缀，单次最多 50 个文件、每个 8 GiB；同字节内容哈希去重，短于 0.5s 或 ≥95% 黑屏会被拒收。</p>
+          <div class="card-meta" data-i18n="card1.meta">也支持服务端目录扫描 ./incoming</div>
+        </article>
+        <article class="card" data-bbox-scope="card">
+          <span class="card-tag" data-i18n="card2.tag">拆镜</span>
+          <h3 data-i18n="card2.title">一镜一帧，记录运动</h3>
+          <p data-i18n="card2.desc">ffprobe 读元数据，ffmpeg 场景差分（阈值 0.3）切镜，写入全分辨率关键帧与 160px 缩略图，运动强度分强运镜 / 微动 / 静止 / 未验证四档。</p>
+          <div class="card-meta" data-i18n="card2.meta">没有逐帧索引，浏览的是每镜关键帧</div>
+        </article>
+        <article class="card" data-bbox-scope="card">
+          <span class="card-tag" data-i18n="card3.tag">筛选</span>
+          <h3 data-i18n="card3.title">镜头墙与筛选</h3>
+          <p data-i18n="card3.desc">按博主 / 全部镜头 / 按种类 / 按平台 / 我的素材 / 我的收藏六种视图；实际有数据的是运动与时长筛选，另有「快切素材」预设。</p>
+          <div class="card-meta" data-i18n="card3.meta">关键词检索只匹配上传的文件名</div>
+        </article>
+        <article class="card" data-bbox-scope="card">
+          <span class="card-tag" data-i18n="card4.tag">预览</span>
+          <h3 data-i18n="card4.title">逐镜预览</h3>
+          <p data-i18n="card4.desc">点开大图看关键帧与时间码区间；← / → 切镜，F 全屏，S 收藏，Esc 关闭；可开原图 1:1 与复制来源路径 + 时间码。</p>
+          <div class="card-meta" data-i18n="card4.meta">快捷键来自面板实际行为</div>
+        </article>
+        <article class="card" data-bbox-scope="card">
+          <span class="card-tag" data-i18n="card5.tag">导出</span>
+          <h3 data-i18n="card5.title">导出给达芬奇</h3>
+          <p data-i18n="card5.desc">拉片工作台的「达芬奇时间线导出」提供 CMX3600 EDL 与带时间码、时长、运动、收藏标记的 CSV；底部还有「导出 EDL」主按钮。</p>
+          <div class="card-meta" data-i18n="card5.meta">EDL 中每条 CUT 都指向同一个源片段</div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits" class="limits-section" data-bbox-scope="limits">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow" data-i18n="limits.eyebrow">边界</span>
+        <h2 data-i18n="limits.h2">真实限制，装之前先看</h2>
+        <p class="lede" data-i18n="limits.lede">这版没有的功能不会在界面里假装存在。</p>
+      </div>
+      <div class="limit-grid">
+        <div class="limit-item"><span class="limit-dot"></span><div><strong data-i18n="lim1.title">不含 AI 能力</strong><span data-i18n="lim1.desc">没有视觉打标、语音转写、BGM 识别、设计逆向或向量检索；景别、机位、情绪、主体、调色板等字段留空，相关筛选返回空。</span></div></div>
+        <div class="limit-item"><span class="limit-dot"></span><div><strong data-i18n="lim2.title">EDL 只描述一个片段</strong><span data-i18n="lim2.desc">每条 CUT 都指向同一个源片段，时间码取自片段内部；导入达芬奇得到的是这一个片段按镜头切开，不是多片段粗剪。</span></div></div>
+        <div class="limit-item"><span class="limit-dot"></span><div><strong data-i18n="lim3.title">只识别硬切</strong><span data-i18n="lim3.desc">用 ffmpeg 帧差场景分数（阈值 0.3）；溶解、淡入淡出和划像通常会被漏掉，工作台里其它检测器标注为不可用。</span></div></div>
+        <div class="limit-item"><span class="limit-dot"></span><div><strong data-i18n="lim4.title">界面是中文</strong><span data-i18n="lim4.desc">按钮、标签、报错都是中文；英文文档给出中文标签的对照说明。</span></div></div>
+        <div class="limit-item"><span class="limit-dot"></span><div><strong data-i18n="lim5.title">只在 Linux 上实测</strong><span data-i18n="lim5.desc">quickstart.sh 是 bash 脚本，兼容 macOS 自带的 bash 3.2 写法，但 macOS 未实测，Windows 未覆盖。</span></div></div>
+        <div class="limit-item"><span class="limit-dot"></span><div><strong data-i18n="lim6.title">不支持 B 站 / YouTube 导入</strong><span data-i18n="lim6.desc">两个需要 URL 的标签页依赖宿主机下载器，只有本地文件页可用。</span></div></div>
+        <div class="limit-item"><span class="limit-dot"></span><div><strong data-i18n="lim7.title">SRT 下载会报错</strong><span data-i18n="lim7.desc">本版不转录音频，没有字幕轨，SRT 下载请求返回错误而不是文件。</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start" data-bbox-scope="start">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow" data-i18n="start.eyebrow">上手</span>
+        <h2 data-i18n="start.h2">一条命令启动</h2>
+        <p class="lede" data-i18n="start.lede">解压发布包后，在目录里执行：</p>
+      </div>
+      <div class="start-grid">
+        <div class="code-panel" data-bbox-scope="code-panel">
+          <div class="code-head">
+            <strong data-i18n="start.cmd.title">启动 / 停止</strong>
+            <button type="button" class="btn btn-sm" id="copy-btn" data-i18n="start.copy" data-i18n-aria="start.copy.aria" aria-label="复制启动命令">复制命令</button>
+          </div>
+          <pre class="code" id="command-block"><span class="comment"># <span data-i18n="start.cmd.up">启动（首次运行会生成 env 与口令）</span></span>
+<span class="cmd">bash scripts/quickstart.sh</span>
+
+<span class="comment"># <span data-i18n="start.cmd.stop">停止容器，不删除数据</span></span>
+<span class="cmd">bash scripts/quickstart.sh stop</span></pre>
+        </div>
+        <div class="start-notes">
+          <div class="note-block">
+            <h3 data-i18n="start.prereq.title">前置条件</h3>
+            <ul>
+              <li data-i18n="start.prereq.1">Docker Engine 或 Docker Desktop，带 docker compose 子命令、curl 与 shell。</li>
+              <li data-i18n="start.prereq.2">首次运行会构建镜像并从 Docker Hub 拉基础镜像。</li>
+              <li data-i18n="start.prereq.3">等待 /health 就绪最多 180 秒，超时以非零码退出；面板只监听 127.0.0.1。</li>
+              <li data-i18n="start.prereq.4">首次运行生成登录口令与数据库口令写入 .env.selfhost（0600），都不打印到终端。</li>
+            </ul>
+          </div>
+          <div class="note-block">
+            <h3 data-i18n="start.data.title">数据在哪</h3>
+            <ul class="path-list">
+              <li><code>./data</code><span data-i18n="start.data.1">原始片段、关键帧、缩略图、指纹 —— 需备份</span></li>
+              <li><code>./pgdata</code><span data-i18n="start.data.2">PostgreSQL 数据目录 —— 需备份</span></li>
+              <li><code>./var</code><span data-i18n="start.data.3">worker 心跳与任务日志 —— 可丢弃</span></li>
+              <li><code>./incoming</code><span data-i18n="start.data.4">上传落地区；扫描导入的文件保持不动</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p class="start-note" data-i18n="start.note">完整首片流程、设置、备份、升级与常见故障见 docs/FIRST-RUN.md；本页不代替文档。</p>
+    </div>
+  </section>
+
+  <section id="links" class="links-section" data-bbox-scope="links">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow" data-i18n="links.eyebrow">去哪儿</span>
+        <h2 data-i18n="links.h2">README / Releases / Issues / Discussions</h2>
+        <p class="lede" data-i18n="links.lede">公开仓库的标准入口，页面本身不发起任何发布或设置变更。</p>
+      </div>
+      <div class="card-grid">
+        <a class="link-card" data-link="readme" href="https://github.com/yuymf/UpinStudio#readme" target="_blank" rel="noopener noreferrer">
+          <span class="link-top"><h3>README</h3><span class="link-arrow" aria-hidden="true">↗</span></span>
+          <p data-i18n="link1.desc">能力、限制、快速开始与许可总览</p>
+          <span class="link-hint">#readme</span>
+        </a>
+        <a class="link-card" data-link="releases" href="https://github.com/yuymf/UpinStudio/releases" target="_blank" rel="noopener noreferrer">
+          <span class="link-top"><h3>Releases</h3><span class="link-arrow" aria-hidden="true">↗</span></span>
+          <p data-i18n="link2.desc">下载发布包与查看版本说明</p>
+          <span class="link-hint">/releases</span>
+        </a>
+        <a class="link-card" data-link="issues" href="https://github.com/yuymf/UpinStudio/issues" target="_blank" rel="noopener noreferrer">
+          <span class="link-top"><h3>Issues</h3><span class="link-arrow" aria-hidden="true">↗</span></span>
+          <p data-i18n="link3.desc">报告问题、描述使用场景</p>
+          <span class="link-hint">/issues</span>
+        </a>
+        <a class="link-card" data-link="discussions" href="https://github.com/yuymf/UpinStudio/discussions" target="_blank" rel="noopener noreferrer">
+          <span class="link-top"><h3>Discussions</h3><span class="link-arrow" aria-hidden="true">↗</span></span>
+          <p data-i18n="link4.desc">讨论用法与想法</p>
+          <span class="link-hint">/discussions</span>
+        </a>
+      </div>
+      <p class="links-notice" data-i18n="links.notice">这些是 GitHub 仓库的标准入口；仓库发布前可能尚未开放。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer" data-bbox-scope="footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand"><span data-i18n="footer.brand">UpinStudio · 镜头级素材工作台</span></div>
+    <div class="footer-text"><span data-i18n="footer.note">本页为静态介绍页：零构建依赖，可离线打开；内容取自公开仓库 README 与 quickstart.sh。</span><br><span data-i18n="footer.license">代码 Apache-2.0 · 技术词典 CC BY 4.0</span></div>
+    <div class="footer-links">
+      <a href="https://github.com/yuymf/UpinStudio#readme" target="_blank" rel="noopener noreferrer">README</a>
+      <a href="https://github.com/yuymf/UpinStudio/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+      <a href="#top" data-i18n="footer.back">回到顶部</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var D = {
+    zh: {
+      'ui.skip': '跳到正文',
+      'ui.nav.features': '能做什么', 'ui.nav.limits': '真实限制', 'ui.nav.start': '快速开始', 'ui.nav.links': '项目入口',
+      'ui.cta.release': '获取 Release',
+      'ui.theme.to.dark': '深色', 'ui.theme.to.light': '浅色',
+      'ui.theme.aria.dark': '切换深色模式', 'ui.theme.aria.light': '切换浅色模式', 'ui.lang.aria': 'Switch to English',
+      'hero.eyebrow': '自托管 · 开源 · 数据留在本机',
+      'hero.h1': '把本地视频，变成能按镜头浏览的素材库',
+      'hero.lede': '导入本地视频，CPU 拆镜并为每镜生成关键帧，在镜头墙里筛选与预览，最后把切点导出为达芬奇 CMX3600 EDL。',
+      'hero.primary': '查看启动命令', 'hero.secondary': '读 README', 'hero.flow.label': '一条主线',
+      'step1.title': '本地视频入库', 'step1.desc': '拖拽上传或扫描 ./incoming 目录；接受 mp4 / mov / mkv / webm / avi / m4v。',
+      'step2.title': '按镜头浏览', 'step2.desc': '每镜一张全分辨率关键帧 + 160px 缩略图，按运动强度与时长筛选，逐镜查看时间码。',
+      'step3.title': '导出达芬奇 EDL', 'step3.desc': '在拉片工作台下载 CMX3600 EDL、CSV 镜头表；SRT 因本版不转录音频会返回错误。',
+      'spec.title': '这一版的实际规格', 'spec.k1': '运行形态', 'spec.v1': '3 个 Docker 容器：PostgreSQL（pgvector）、Web 面板、1 个 CPU worker',
+      'spec.k2': '硬件与依赖', 'spec.v2': '不需要 GPU、不下载模型、不需要账号、不做遥测',
+      'spec.k3': '访问地址', 'spec.v3': '面板只监听 127.0.0.1:3920',
+      'spec.k4': '许可', 'spec.v4': '代码 Apache-2.0；技术词典 CC BY 4.0；另有 notice 文件',
+      'spec.note': '以上来自公开版 README 与 quickstart 脚本，不是性能实测或承诺。',
+      'features.eyebrow': '能力', 'features.h2': '现在就能做什么', 'features.lede': '以下条目均对应公开版 README 里写明的行为。',
+      'card1.tag': '入库', 'card1.title': '导入本地文件', 'card1.desc': '支持六种后缀，单次最多 50 个文件、每个 8 GiB；同字节内容哈希去重，短于 0.5s 或 ≥95% 黑屏会被拒收。', 'card1.meta': '也支持服务端目录扫描 ./incoming',
+      'card2.tag': '拆镜', 'card2.title': '一镜一帧，记录运动', 'card2.desc': 'ffprobe 读元数据，ffmpeg 场景差分（阈值 0.3）切镜，写入全分辨率关键帧与 160px 缩略图，运动强度分强运镜 / 微动 / 静止 / 未验证四档。', 'card2.meta': '没有逐帧索引，浏览的是每镜关键帧',
+      'card3.tag': '筛选', 'card3.title': '镜头墙与筛选', 'card3.desc': '按博主 / 全部镜头 / 按种类 / 按平台 / 我的素材 / 我的收藏六种视图；实际有数据的是运动与时长筛选，另有「快切素材」预设。', 'card3.meta': '关键词检索只匹配上传的文件名',
+      'card4.tag': '预览', 'card4.title': '逐镜预览', 'card4.desc': '点开大图看关键帧与时间码区间；← / → 切镜，F 全屏，S 收藏，Esc 关闭；可开原图 1:1 与复制来源路径 + 时间码。', 'card4.meta': '快捷键来自面板实际行为',
+      'card5.tag': '导出', 'card5.title': '导出给达芬奇', 'card5.desc': '拉片工作台的「达芬奇时间线导出」提供 CMX3600 EDL 与带时间码、时长、运动、收藏标记的 CSV；底部还有「导出 EDL」主按钮。', 'card5.meta': 'EDL 中每条 CUT 都指向同一个源片段',
+      'limits.eyebrow': '边界', 'limits.h2': '真实限制，装之前先看', 'limits.lede': '这版没有的功能不会在界面里假装存在。',
+      'lim1.title': '不含 AI 能力', 'lim1.desc': '没有视觉打标、语音转写、BGM 识别、设计逆向或向量检索；景别、机位、情绪、主体、调色板等字段留空，相关筛选返回空。',
+      'lim2.title': 'EDL 只描述一个片段', 'lim2.desc': '每条 CUT 都指向同一个源片段，时间码取自片段内部；导入达芬奇得到的是这一个片段按镜头切开，不是多片段粗剪。',
+      'lim3.title': '只识别硬切', 'lim3.desc': '用 ffmpeg 帧差场景分数（阈值 0.3）；溶解、淡入淡出和划像通常会被漏掉，工作台里其它检测器标注为不可用。',
+      'lim4.title': '界面是中文', 'lim4.desc': '按钮、标签、报错都是中文；英文文档给出中文标签的对照说明。',
+      'lim5.title': '只在 Linux 上实测', 'lim5.desc': 'quickstart.sh 是 bash 脚本，兼容 macOS 自带的 bash 3.2 写法，但 macOS 未实测，Windows 未覆盖。',
+      'lim6.title': '不支持 B 站 / YouTube 导入', 'lim6.desc': '两个需要 URL 的标签页依赖宿主机下载器，只有本地文件页可用。',
+      'lim7.title': 'SRT 下载会报错', 'lim7.desc': '本版不转录音频，没有字幕轨，SRT 下载请求返回错误而不是文件。',
+      'start.eyebrow': '上手', 'start.h2': '一条命令启动', 'start.lede': '解压发布包后，在目录里执行：',
+      'start.cmd.title': '启动 / 停止', 'start.cmd.up': '启动（首次运行会生成 env 与口令）', 'start.cmd.stop': '停止容器，不删除数据',
+      'start.copy': '复制命令', 'start.copied': '已复制', 'start.copy.aria': '复制启动命令',
+      'start.prereq.title': '前置条件',
+      'start.prereq.1': 'Docker Engine 或 Docker Desktop，带 docker compose 子命令、curl 与 shell。',
+      'start.prereq.2': '首次运行会构建镜像并从 Docker Hub 拉基础镜像。',
+      'start.prereq.3': '等待 /health 就绪最多 180 秒，超时以非零码退出；面板只监听 127.0.0.1。',
+      'start.prereq.4': '首次运行生成登录口令与数据库口令写入 .env.selfhost（0600），都不打印到终端。',
+      'start.data.title': '数据在哪',
+      'start.data.1': '原始片段、关键帧、缩略图、指纹 —— 需备份', 'start.data.2': 'PostgreSQL 数据目录 —— 需备份',
+      'start.data.3': 'worker 心跳与任务日志 —— 可丢弃', 'start.data.4': '上传落地区；扫描导入的文件保持不动',
+      'start.note': '完整首片流程、设置、备份、升级与常见故障见 docs/FIRST-RUN.md；本页不代替文档。',
+      'links.eyebrow': '去哪儿', 'links.h2': 'README / Releases / Issues / Discussions', 'links.lede': '公开仓库的标准入口，页面本身不发起任何发布或设置变更。',
+      'link1.desc': '能力、限制、快速开始与许可总览', 'link2.desc': '下载发布包与查看版本说明',
+      'link3.desc': '报告问题、描述使用场景', 'link4.desc': '讨论用法与想法',
+      'links.notice': '这些是 GitHub 仓库的标准入口；仓库发布前可能尚未开放。',
+      'footer.brand': 'UpinStudio · 镜头级素材工作台',
+      'footer.note': '本页为静态介绍页：零构建依赖，可离线打开；内容取自公开仓库 README 与 quickstart.sh。',
+      'footer.license': '代码 Apache-2.0 · 技术词典 CC BY 4.0', 'footer.back': '回到顶部'
+    },
+    en: {
+      'ui.skip': 'Skip to content',
+      'ui.nav.features': 'What it does', 'ui.nav.limits': 'Limits', 'ui.nav.start': 'Quick start', 'ui.nav.links': 'Project links',
+      'ui.cta.release': 'Get the release',
+      'ui.theme.to.dark': 'Dark', 'ui.theme.to.light': 'Light',
+      'ui.theme.aria.dark': 'Switch to dark mode', 'ui.theme.aria.light': 'Switch to light mode', 'ui.lang.aria': '切换为中文',
+      'hero.eyebrow': 'Self-hosted · Open source · Data stays on your disk',
+      'hero.h1': 'Turn local videos into a library you can browse shot by shot',
+      'hero.lede': 'Import local files, split into shots on CPU with one keyframe per shot, filter and preview on the shot wall, then export the cut points as a CMX3600 EDL for DaVinci Resolve.',
+      'hero.primary': 'See the start command', 'hero.secondary': 'Read the README', 'hero.flow.label': 'The main path',
+      'step1.title': 'Import local videos', 'step1.desc': 'Drag files in or scan ./incoming; mp4 / mov / mkv / webm / avi / m4v are accepted.',
+      'step2.title': 'Browse shot by shot', 'step2.desc': 'One full-resolution keyframe and one 160px thumbnail per shot; filter by motion band and duration, step through timecode ranges.',
+      'step3.title': 'Export a Resolve EDL', 'step3.desc': 'Download a CMX3600 EDL or CSV shot list from the workbench; SRT returns an error because this build does not transcribe audio.',
+      'spec.title': 'What this build actually runs', 'spec.k1': 'Runtime', 'spec.v1': '3 Docker containers: PostgreSQL (pgvector), the web panel, one CPU worker',
+      'spec.k2': 'Hardware', 'spec.v2': 'No GPU, no model download, no account, no telemetry',
+      'spec.k3': 'Address', 'spec.v3': 'The panel listens on 127.0.0.1 only, port 3920',
+      'spec.k4': 'License', 'spec.v4': 'Apache-2.0 code, CC BY 4.0 technique dictionary, plus a notice file',
+      'spec.note': 'From the public README and quickstart script — not a benchmark or a promise.',
+      'features.eyebrow': 'Capabilities', 'features.h2': 'What it does today', 'features.lede': 'Every item below describes behaviour documented in the public README.',
+      'card1.tag': 'INGEST', 'card1.title': 'Import local files', 'card1.desc': 'Six suffixes, up to 50 files of 8 GiB each per batch; identical bytes are skipped by hash, clips under 0.5s or at least 95% black are rejected.', 'card1.meta': 'Server-side directory scan of ./incoming is also available',
+      'card2.tag': 'SPLIT', 'card2.title': 'One frame per shot, with motion', 'card2.desc': 'ffprobe reads metadata, ffmpeg frame-difference scene score (threshold 0.3) splits the clip, a full-resolution keyframe and a 160px thumbnail are written, and motion falls into four bands.', 'card2.meta': 'No per-frame index: you browse each shot keyframe',
+      'card3.tag': 'FILTER', 'card3.title': 'Shot wall and filters', 'card3.desc': 'Views by author, all shots, kind, platform, own material and favorites; the filters that actually have data are motion and duration, plus a fast-cut preset.', 'card3.meta': 'Keyword search only matches the uploaded file name',
+      'card4.tag': 'PREVIEW', 'card4.title': 'Step through shots', 'card4.desc': 'Open the lightbox for a keyframe and timecode range; ← / → step shots, F fullscreen, S star, Esc closes; open 1:1 or copy source path plus timecode.', 'card4.meta': 'Shortcuts come from the actual panel',
+      'card5.tag': 'EXPORT', 'card5.title': 'Export to Resolve', 'card5.desc': 'The workbench offers a CMX3600 EDL and a CSV shot list with timecodes, duration, motion and favorite flag; the footer repeats a primary EDL button.', 'card5.meta': 'Every CUT in the EDL points at the same source clip',
+      'limits.eyebrow': 'Boundaries', 'limits.h2': 'Real limits, read before installing', 'limits.lede': 'Features this build lacks are not faked in the interface.',
+      'lim1.title': 'No AI', 'lim1.desc': 'No vision tagging, speech-to-text, BGM recognition, design reverse-engineering or vector search. Fields such as shot size, angle, mood, subject and palette stay empty; those filters return nothing.',
+      'lim2.title': 'The EDL describes one clip', 'lim2.desc': 'Every CUT points at the same source clip with timecodes inside it. Resolve gives you that clip cut at its shot boundaries, not a multi-clip rough cut.',
+      'lim3.title': 'Hard cuts only', 'lim3.desc': 'It uses ffmpeg frame-difference scene score (threshold 0.3); dissolves, fades and wipes are usually missed, and the other detectors are listed as unavailable.',
+      'lim4.title': 'The interface is Chinese', 'lim4.desc': 'Buttons, labels and errors are Chinese; the English docs give glosses for the Chinese labels.',
+      'lim5.title': 'Tested on Linux only', 'lim5.desc': 'quickstart.sh is written for the bash 3.2 shipped with macOS, but macOS has not been tested and Windows is not covered.',
+      'lim6.title': 'No Bilibili / YouTube import', 'lim6.desc': 'The two URL tabs need host-side downloaders; only the local-file tab works.',
+      'lim7.title': 'SRT download errors', 'lim7.desc': 'This build never transcribes audio, so there is no subtitle track and the SRT download returns an error instead of a file.',
+      'start.eyebrow': 'GET STARTED', 'start.h2': 'One command to start', 'start.lede': 'Unzip the release, then from inside that folder:',
+      'start.cmd.title': 'Start / stop', 'start.cmd.up': 'Start (first run creates env and passwords)', 'start.cmd.stop': 'Stop containers without deleting data',
+      'start.copy': 'Copy command', 'start.copied': 'Copied', 'start.copy.aria': 'Copy the start command',
+      'start.prereq.title': 'Prerequisites',
+      'start.prereq.1': 'Docker Engine or Docker Desktop with the docker compose subcommand, curl and a shell.',
+      'start.prereq.2': 'The first run builds an image and pulls base images from Docker Hub.',
+      'start.prereq.3': 'Waits up to 180 seconds for /health to report ok and exits non-zero on timeout; the panel listens on 127.0.0.1 only.',
+      'start.prereq.4': 'First run generates a login password and a database password in .env.selfhost (0600); neither is printed to the terminal.',
+      'start.data.title': 'Where your data lives',
+      'start.data.1': 'Clips, keyframes, thumbnails, fingerprints — back this up', 'start.data.2': 'PostgreSQL data directory — back this up',
+      'start.data.3': 'Worker heartbeat and job logs — disposable', 'start.data.4': 'Upload landing zone; scanned files stay untouched',
+      'start.note': 'Full first-clip walkthrough, settings, backup, upgrade and common failures: docs/FIRST-RUN.md. This page is not the documentation.',
+      'links.eyebrow': 'LINKS', 'links.h2': 'README / Releases / Issues / Discussions', 'links.lede': 'Standard entry points of the public repository; this page performs no publishing or settings changes.',
+      'link1.desc': 'Capabilities, limits, quick start and license overview', 'link2.desc': 'Download release archives and read version notes',
+      'link3.desc': 'Report a problem or describe a scenario', 'link4.desc': 'Discuss usage and ideas',
+      'links.notice': 'These are standard GitHub repository entry points; they may not be open until the repository is published.',
+      'footer.brand': 'UpinStudio · Shot-level asset workbench',
+      'footer.note': 'A static introduction page: no build step, opens offline; content comes from the public README and quickstart.sh.',
+      'footer.license': 'Apache-2.0 code · CC BY 4.0 technique dictionary', 'footer.back': 'Back to top'
+    }
+  };
+  window.__siteDict = D;
+
+  var root = document.documentElement;
+  var langToggle = document.getElementById('lang-toggle');
+  var themeToggle = document.getElementById('theme-toggle');
+  var copyBtn = document.getElementById('copy-btn');
+
+  function param(name) {
+    try { return new URL(location.href).searchParams.get(name); } catch (e) { return null; }
+  }
+  function store(key, value) {
+    try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* file:// may deny storage */ }
+  }
+  function readStore(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function setParam(name, value) {
+    try {
+      var u = new URL(location.href);
+      u.searchParams.set(name, value);
+      history.replaceState(null, '', u.href);
+    } catch (e) { /* file:// may deny history API; DOM state still applies */ }
+  }
+
+  function applyLang(lang) {
+    var d = D[lang] || D.zh;
+    root.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = d[nodes[i].getAttribute('data-i18n')] || '';
+    var ariaNodes = document.querySelectorAll('[data-i18n-aria]');
+    for (var j = 0; j < ariaNodes.length; j++) ariaNodes[j].setAttribute('aria-label', d[ariaNodes[j].getAttribute('data-i18n-aria')] || '');
+    langToggle.textContent = lang === 'en' ? '中文' : 'EN';
+    document.title = lang === 'en'
+      ? 'UpinStudio · Local videos, shot-level browsing, Resolve EDL export'
+      : 'UpinStudio · 本地视频，按镜头浏览，导出达芬奇 EDL';
+    return lang;
+  }
+  function applyTheme(theme) {
+    var t = theme === 'dark' ? 'dark' : 'light';
+    root.setAttribute('data-theme', t);
+    var d = D[root.getAttribute('lang') === 'en' ? 'en' : 'zh'];
+    themeToggle.querySelector('[data-i18n]').textContent = t === 'dark' ? d['ui.theme.to.light'] : d['ui.theme.to.dark'];
+    themeToggle.setAttribute('aria-pressed', String(t === 'dark'));
+    themeToggle.setAttribute('aria-label', t === 'dark' ? d['ui.theme.aria.light'] : d['ui.theme.aria.dark']);
+    return t;
+  }
+
+  var startLang = param('lang') === 'en' || (param('lang') !== 'zh' && readStore('site-lang') === 'en') ? 'en' : 'zh';
+  applyTheme(param('theme') === 'dark' || (param('theme') !== 'light' && readStore('site-theme') === 'dark') ? 'dark' : 'light');
+  applyLang(startLang);
+  applyTheme(root.getAttribute('data-theme'));
+
+  langToggle.addEventListener('click', function () {
+    var next = root.getAttribute('lang') === 'en' ? 'zh' : 'en';
+    applyLang(next);
+    applyTheme(root.getAttribute('data-theme'));
+    store('site-lang', next);
+    setParam('lang', next);
+  });
+  themeToggle.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    store('site-theme', next);
+    setParam('theme', next);
+  });
+
+  var startCommand = 'bash scripts/quickstart.sh';
+  copyBtn.addEventListener('click', function () {
+    var done = function () {
+      copyBtn.dataset.copied = '1';
+      copyBtn.textContent = D[root.getAttribute('lang') === 'en' ? 'en' : 'zh']['start.copied'];
+      clearTimeout(copyBtn._t);
+      copyBtn._t = setTimeout(function () {
+        delete copyBtn.dataset.copied;
+        copyBtn.textContent = D[root.getAttribute('lang') === 'en' ? 'en' : 'zh']['start.copy'];
+      }, 2200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(startCommand).then(done, function () { legacyCopy(done); });
+    } else {
+      legacyCopy(done);
+    }
+  });
+  function legacyCopy(done) {
+    var ta = document.createElement('textarea');
+    ta.value = startCommand;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* clipboard unavailable */ }
+    document.body.removeChild(ta);
+    done();
+  }
+})();
+</script>
+</body>
+</html>

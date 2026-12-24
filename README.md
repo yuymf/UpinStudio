@@ -13,18 +13,44 @@ It runs as three Docker containers on your machine: PostgreSQL with pgvector, th
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
+  <a href="#interface">Interface</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-you-get">What you get</a> ·
   <a href="#what-it-does-not-do">Limits</a> ·
   <a href="#where-your-data-lives">Data</a> ·
   <a href="#stop-upgrade-back-up">Stop, upgrade, back up</a> ·
   <a href="#documentation">Docs</a> ·
+  <a href="#feedback-and-community">Feedback</a> ·
   <a href="#license">License</a>
 </p>
+
+<p align="center"><sub>
+  <a href="https://github.com/yuymf/UpinStudio/releases">Releases</a> ·
+  <a href="https://github.com/yuymf/UpinStudio/issues/new/choose">Issues</a> ·
+  <a href="https://github.com/yuymf/UpinStudio/discussions">Discussions</a>
+</sub></p>
+
+<a id="interface"></a>
+
+## Interface
+
+<p align="center">
+  <img src="docs/assets/brand/upinstudio-logo.png" alt="UpinStudio" width="380">
+</p>
+
+The screenshot slot here is deliberately empty. Real screenshots of a running instance are not part of the release package; if this slot is ever filled, it has to be a self-drawn composite illustration labelled 「界面示意·合成画面」 (interface illustration · composite), with no real footage in it. Until then the logo holds the place. For what the shot wall looks like, read [What you get](#what-you-get).
 
 <a id="quick-start"></a>
 
 ## Quick start
+
+Once the folder is in place (step 1 below), the whole thing is three commands, run from inside it:
+
+```bash
+bash scripts/quickstart.sh            # start: build the image, write .env.selfhost
+curl -s http://127.0.0.1:3920/health # check the panel answers
+bash scripts/quickstart.sh stop       # stop, keeping containers and data
+```
 
 You need Docker Engine or Docker Desktop with the `docker compose` subcommand (`docker compose version` prints a version number; the one we tested is v5.5.1), `curl`, and a shell. The first run builds an image, so it pulls base images from Docker Hub.
 
@@ -109,6 +135,8 @@ User and database are both `upin` unless you changed them in `.env.selfhost`.
 
 ## Documentation
 
+By what you want to do: run one clip from import to EDL → [docs/FIRST-RUN.md](docs/FIRST-RUN.md), or its [Chinese version](docs/FIRST-RUN.zh-CN.md). Report a problem, ask for a scenario, send a change → [CONTRIBUTING.md](CONTRIBUTING.md). Report a vulnerability → [SECURITY.md](SECURITY.md). Check third-party attributions → [LICENSE-NOTICE.md](LICENSE-NOTICE.md). Write a short GitHub Pages intro page → [docs/PAGES.md](docs/PAGES.md).
+
 | Document | What is in it |
 |---|---|
 | [docs/FIRST-RUN.md](docs/FIRST-RUN.md) | One clip from import to EDL, settings, backup, upgrade, troubleshooting |
@@ -116,6 +144,23 @@ User and database are both `upin` unless you changed them in `.env.selfhost`.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to report a problem, ask for a scenario, send a change |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability, and what not to paste into an issue |
 | [LICENSE-NOTICE.md](LICENSE-NOTICE.md) | Third-party notices, and what the licenses do not cover |
+| [docs/PAGES.md](docs/PAGES.md) | Copy for a short GitHub Pages intro page, in English and Chinese |
+
+<a id="feedback-and-community"></a>
+
+## Feedback and community
+
+| You have | Where it goes |
+|---|---|
+| The install failed, or the panel behaves oddly | [Issues](https://github.com/yuymf/UpinStudio/issues/new/choose) → **安装反馈 / Install feedback** |
+| A workflow you want this build to handle | [Issues](https://github.com/yuymf/UpinStudio/issues/new/choose) → **场景需求 / Use-case request** |
+| A question or a longer discussion | [Discussions](https://github.com/yuymf/UpinStudio/discussions), if that tab is open; if it is not open, an issue saying it is not an install report |
+| A security problem | No public issue. Read [SECURITY.md](SECURITY.md) |
+| A code change | A pull request, see [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+Before you post, scrub logs, screenshots and command output: the database password in `.env.selfhost` and any other key, your home directory paths and hostname, LAN or tailnet addresses, real clip titles and file names, and frames of footage you do not own. Replace them with `<redacted>`. The issue forms have a checkbox for this, [CONTRIBUTING.md](CONTRIBUTING.md) spells out the rest. Reports still carrying secrets or third-party media get sent back.
+
+A few boundaries: this build has no vision tagging, transcription, BGM recognition, design reverse-engineering or vector search, so requests to add them do not belong here. Keep the discussion on the code and the workflow in this repository. Security reports go through [SECURITY.md](SECURITY.md); everything else stays in the open. This is a small project, with no response-time guarantee.
 
 <a id="license"></a>
 

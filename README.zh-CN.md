@@ -13,18 +13,44 @@ UpinStudio 是给在达芬奇里剪片的人用的本地素材工具。它吃你
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
 <p align="center">
+  <a href="#界面一览">界面一览</a> ·
   <a href="#跑起来">跑起来</a> ·
   <a href="#能做什么">能做什么</a> ·
   <a href="#不做什么">不做什么</a> ·
   <a href="#你的数据在哪">数据在哪</a> ·
   <a href="#停止-升级-备份">停止、升级、备份</a> ·
   <a href="#更多文档">更多文档</a> ·
+  <a href="#反馈与交流">反馈与交流</a> ·
   <a href="#许可">许可</a>
 </p>
+
+<p align="center"><sub>
+  <a href="https://github.com/yuymf/UpinStudio/releases">Releases</a> ·
+  <a href="https://github.com/yuymf/UpinStudio/issues/new/choose">Issues</a> ·
+  <a href="https://github.com/yuymf/UpinStudio/discussions">Discussions</a>
+</sub></p>
+
+<a id="界面一览"></a>
+
+## 界面一览
+
+<p align="center">
+  <img src="docs/assets/brand/upinstudio-logo.png" alt="UpinStudio" width="380">
+</p>
+
+这块界面图的位置先空着。真实运行实例的截图不进发行包；以后要补，只能是纯自绘合成的界面示意图，并且标注「界面示意·合成画面」，画面里不能带真实素材。现在先用 logo 占位。镜头墙长什么样，看下面[能做什么](#能做什么)那一节的文字。
 
 <a id="跑起来"></a>
 
 ## 跑起来
+
+按下面第 1 步解压好目录后，就三条命令，都在那个目录里跑：
+
+```bash
+bash scripts/quickstart.sh            # 起：构建镜像，写出 .env.selfhost
+curl -s http://127.0.0.1:3920/health # 看面板有没有应答
+bash scripts/quickstart.sh stop       # 停，容器和数据都留着
+```
 
 需要 Docker Engine 或 Docker Desktop，并且带 `docker compose` 子命令（`docker compose version` 能打出版本号；我们实测的是 v5.5.1），还要有 `curl` 和一个 shell。首次运行要构建镜像，会从 Docker Hub 拉基础镜像。
 
@@ -109,6 +135,8 @@ docker compose --env-file .env.selfhost -f docker-compose.lite.yml exec -T db pg
 
 ## 更多文档
 
+按你想做的事找：拿一支片从导入走到 EDL → [docs/FIRST-RUN.zh-CN.md](docs/FIRST-RUN.zh-CN.md)，或看[英文版](docs/FIRST-RUN.md)。报问题、提场景需求、送改动 → [CONTRIBUTING.md](CONTRIBUTING.md)。报安全漏洞 → [SECURITY.md](SECURITY.md)。查第三方归属 → [LICENSE-NOTICE.md](LICENSE-NOTICE.md)。写 GitHub Pages 介绍页 → [docs/PAGES.md](docs/PAGES.md)。
+
 | 文档 | 讲什么 |
 |---|---|
 | [docs/FIRST-RUN.zh-CN.md](docs/FIRST-RUN.zh-CN.md) | 首片教程：导入到 EDL，加上设置、备份、升级、排障 |
@@ -116,6 +144,23 @@ docker compose --env-file .env.selfhost -f docker-compose.lite.yml exec -T db pg
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 怎么报问题、提场景需求、送改动 |
 | [SECURITY.md](SECURITY.md) | 怎么报安全问题，以及别往 issue 里贴什么 |
 | [LICENSE-NOTICE.md](LICENSE-NOTICE.md) | 第三方声明，以及许可不覆盖什么 |
+| [docs/PAGES.md](docs/PAGES.md) | 一页 GitHub Pages 介绍页的中英文文案 |
+
+<a id="反馈与交流"></a>
+
+## 反馈与交流
+
+| 你手上是什么 | 去哪 |
+|---|---|
+| 装不上，或者装完行为奇怪 | [Issues](https://github.com/yuymf/UpinStudio/issues/new/choose) →「安装反馈 / Install feedback」表单 |
+| 想让这个版本接住某个剪片流程 | [Issues](https://github.com/yuymf/UpinStudio/issues/new/choose) →「场景需求 / Use-case request」表单 |
+| 有问题想聊，或者想展开讨论 | [Discussions](https://github.com/yuymf/UpinStudio/discussions)（若该 tab 未开放，就提 issue，写明不是安装反馈） |
+| 安全问题 | 不要开公开 issue，看 [SECURITY.md](SECURITY.md) |
+| 代码改动 | 直接开 PR，看 [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+发之前先脱敏：日志、截图、命令输出里的 `.env.selfhost` 数据库口令和其它密钥、你自己的家目录路径和主机名、内网或 tailnet 地址、真实片名和文件名，以及你没有权利发布的画面，一律删掉或换成 `<redacted>`。表单里有这一项，[CONTRIBUTING.md](CONTRIBUTING.md) 写得更细。还带着密钥或别人素材的会被退回。
+
+几条边界也先说清：这个版本不带视觉打标、语音转写、BGM 识曲、设计逆向、向量检索，要加这些的请求不在这里提。讨论请围着本仓的代码和用法走。安全问题走 [SECURITY.md](SECURITY.md) 的私下报告入口，其余都放在公开的地方。项目很小，没有响应时间承诺。
 
 <a id="许可"></a>
 
