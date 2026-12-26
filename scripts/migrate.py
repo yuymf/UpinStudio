@@ -446,7 +446,7 @@ def main() -> int:
                 and is_legacy_db(conn.cursor())):
             print("FATAL: 检测到存量库（shots 已存在）且账本为空。"
                   "不盲目重放全部历史文件——先跑一次：\n"
-                  f"  .venv/bin/python scripts/migrate.py --baseline "
+                  "  .venv/bin/python scripts/migrate.py --baseline "
                   "--through <库里最后一个迁移词干>\n"
                   "（词干见 schema/ 目录；新库请直接用 setup_db.py）",
                   file=sys.stderr)

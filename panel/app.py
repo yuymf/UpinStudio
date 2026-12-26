@@ -63,7 +63,6 @@ from starlette.middleware.gzip import GZipMiddleware
 from . import auth, ci_status, config, db, media, paths, timecode
 from . import embedding
 from . import importer
-from . import job_queue
 from . import local_import
 from . import search as search_layer
 from . import sfx_external
@@ -3827,8 +3826,7 @@ def api_asset_prioritize(asset_id: str) -> JSONResponse:
 
 
 
-from fastapi.responses import FileResponse
-from panel import audio_preview, audio_service, design_service, lyrics
+from panel import audio_preview, audio_service, lyrics
 
 @app.get("/audio", response_class=HTMLResponse)
 def page_audio(request: Request) -> HTMLResponse:
