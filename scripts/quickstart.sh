@@ -370,7 +370,7 @@ cmd_up() {
       last_status="HTTP ${code:-?}（响应未含 status=ok）"
     else
       rc=$?
-      last_status="curl 退出码 $rc（连接失败）"
+      last_status="curl 退出码 ${rc}（连接失败）"
     fi
     if [ "$(date +%s)" -ge "$deadline" ]; then
       break
