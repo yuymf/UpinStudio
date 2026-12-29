@@ -11,8 +11,6 @@
 from __future__ import annotations
 
 import logging
-import os
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -128,7 +126,6 @@ def execute_split_cut(shot_id: int, split_sec: float, anchor: str | None = None)
 
     asset_id = res["asset_id"]
     new_shot = res["new_shot"]
-    orig_shot = res["shot"]
     new_idx = int(new_shot["idx"])
 
     # 1. 顺移文件（>= new_idx 的文件整体 +1）

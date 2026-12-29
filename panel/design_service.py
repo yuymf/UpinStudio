@@ -21,7 +21,7 @@ import psycopg
 from playwright.sync_api import sync_playwright
 
 from panel import config
-from panel.db import connect, write_connect
+from panel.db import write_connect
 
 logger = logging.getLogger("design_service")
 

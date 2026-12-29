@@ -29,14 +29,13 @@ GET  /api/gen/assets                    ?media_type=generated             â†’ ç”
 """
 from __future__ import annotations
 
-import json
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from . import db, gen_judge, gen_service
+from . import gen_judge, gen_service
 
 Renderer = Callable[..., Any]
 

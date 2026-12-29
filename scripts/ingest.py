@@ -51,7 +51,6 @@ from panel import config  # noqa: E402
 # author 判据的唯一来源是 panel/author.py（零依赖模块，子进程 ingest 也能安全 import）。
 # 各入库路径不许再自己写一份「有没有作者」的判断 —— 判据分叉的那一刻，闸就形同虚设。
 from panel.author import (  # noqa: E402
-    AUTHOR_UNRESOLVED,
     missing_author_reason,
 )
 import media_fingerprint as fp_mod  # noqa: E402

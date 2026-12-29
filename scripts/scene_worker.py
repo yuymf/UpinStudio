@@ -434,7 +434,7 @@ def connect(dsn: str | None):
     # DATABASE_URL 指定库，仓内 .env 可能是宿主机那套。
     url = os.environ.get("DATABASE_URL") or read_env().get("DATABASE_URL")
     if not url:
-        raise SystemExit(f"FATAL: 没有 DSN。请先跑 scripts/setup_db.py")
+        raise SystemExit("FATAL: 没有 DSN。请先跑 scripts/setup_db.py")
     return psycopg.connect(url)
 
 
